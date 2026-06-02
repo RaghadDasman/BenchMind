@@ -1,0 +1,17 @@
+# Environment
+.venv/
+backend/.venv/
+.env
+backend/.env
+
+# RAG data
+backend/data/
+*.pdf
+
+# Chroma / vector db
+vector_db/
+backend/data/vector_db/
+
+# Python
+__pycache__/
+*.pyc
