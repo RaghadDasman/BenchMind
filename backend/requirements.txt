@@ -2,3 +2,5 @@ chromadb #vector database
 sentence-transformers #embeddings
 pypdf #read PDF files
 python-multipart #upload files in FastAPI
+langchain-text-splitters
+litellm
