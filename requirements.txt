@@ -1,0 +1,93 @@
+# ── BenchMind — Full Requirements (Phase 5)  ──────────────────────────────
+# Run: pip install -r requirements_full.txt --break-system-packages
+
+# ── Web framework ─────────────────────────────────────────────────────────
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-multipart==0.0.9
+slowapi==0.1.9
+
+# ── Database ──────────────────────────────────────────────────────────────
+sqlalchemy==2.0.30
+alembic==1.13.1
+asyncpg==0.29.0
+psycopg2-binary==2.9.9
+
+# ── Auth ──────────────────────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# ── Async job queue ───────────────────────────────────────────────────────
+celery==5.4.0
+redis==5.0.4
+flower==2.0.1
+
+# ── GAP H: LangChain — required by PRD Section 11 ─────────────────────────
+langchain>=0.3.0
+langchain-core>=0.3.0
+langchain-openai>=0.2.0
+langchain-anthropic>=0.2.0
+langchain-community>=0.3.0
+langchain-text-splitters>=0.3.0
+
+# ── GAP H: LlamaIndex — required by PRD Section 11 ────────────────────────
+llama-index>=0.11.0
+llama-index-core>=0.11.0
+llama-index-llms-openai>=0.3.0
+llama-index-llms-anthropic>=0.3.0
+llama-index-embeddings-openai>=0.2.0
+llama-index-embeddings-huggingface>=0.3.0
+
+# ── LLM providers (direct SDK still used by gateway fallback) ─────────────
+#openai==1.30.5
+openai>=1.30.5,<2.0.0
+#anthropic==0.28.0
+anthropic>=0.28.0,<1.0.0
+litellm==1.40.10
+tiktoken==0.7.0
+tenacity==8.3.0
+
+# ── GAP H: Evaluation metrics ─────────────────────────────────────────────
+rouge-score==0.1.2
+bert-score==0.3.13
+scikit-learn==1.4.2
+numpy==1.26.4
+detoxify>=0.5.2                    # GAP [4] Toxicity evaluator
+sentence-transformers>=3.0.0       # GAP [7] Embedding similarity
+
+# ── GAP H: Reporting (pandas/numpy/matplotlib required by PRD Sec 11) ─────
+pandas==2.2.2
+matplotlib>=3.8.0
+seaborn>=0.13.0
+openpyxl==3.1.5
+reportlab==4.2.2
+
+# ── Dataset ingestion ─────────────────────────────────────────────────────
+datasets==2.19.1
+aiofiles==23.2.1
+ijson==3.3.0
+
+# ── Validation ────────────────────────────────────────────────────────────
+#pydantic==2.7.1
+pydantic>=2.7.4,<3.0.0
+#pydantic-settings==2.2.1
+pydantic-settings>=2.2.1,<3.0.0
+python-dotenv==1.0.1
+email-validator==2.1.1
+
+# ── Observability ─────────────────────────────────────────────────────────
+opentelemetry-api==1.24.0
+opentelemetry-sdk==1.24.0
+opentelemetry-instrumentation-fastapi==0.45b0
+structlog==24.1.0
+
+# ── HTTP client ───────────────────────────────────────────────────────────
+httpx==0.27.0
+
+# ── CLI ───────────────────────────────────────────────────────────────────
+typer>=0.12.0
+rich>=13.7.0
+
+# ── Testing ───────────────────────────────────────────────────────────────
+pytest>=8.2.0
+pytest-asyncio>=0.23.0

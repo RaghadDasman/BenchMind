@@ -1,0 +1,305 @@
+import uuid
+import tempfile
+from pathlib import Path
+from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
+
+from app.middleware.auth import get_db_with_rls, require_member_or_above, require_any_role
+from app.models import Dataset, DataRow, TaskType
+from app.schemas import (
+    DatasetCreate, DatasetResponse, DataRowResponse,
+    ImportHuggingFaceRequest, ImportStatusResponse, Page,
+)
+from app.core.exceptions import NotFoundError, ValidationError
+from app.ingestion.dispatcher import dispatch_import
+from app.ingestion.json_loader import load_json_file
+
+router = APIRouter(prefix="/projects/{project_id}/datasets", tags=["datasets"])
+
+
+@router.post("/", response_model=DatasetResponse, status_code=201,
+             dependencies=[Depends(require_member_or_above)])
+async def create_dataset(
+    project_id: uuid.UUID,
+    body: DatasetCreate,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    ds = Dataset(project_id=project_id, **body.model_dump())
+    db.add(ds)
+    await db.commit()
+    await db.refresh(ds)
+    return ds
+
+
+@router.get("/", response_model=Page[DatasetResponse],
+            dependencies=[Depends(require_any_role)])
+async def list_datasets(
+    project_id: uuid.UUID,
+    page: int = 1,
+    page_size: int = 20,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    q = select(Dataset).where(Dataset.project_id == project_id).order_by(Dataset.created_at.desc())
+    total = await db.scalar(select(func.count()).select_from(q.subquery()))
+    items = (await db.scalars(q.offset((page - 1) * page_size).limit(page_size))).all()
+    return Page(items=items, total=total, page=page, page_size=page_size, pages=-(-total // page_size))
+
+
+@router.get("/{dataset_id}", response_model=DatasetResponse,
+            dependencies=[Depends(require_any_role)])
+async def get_dataset(
+    project_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    ds = await db.scalar(
+        select(Dataset).where(Dataset.id == dataset_id, Dataset.project_id == project_id)
+    )
+    if not ds:
+        raise NotFoundError("Dataset not found")
+    return ds
+
+
+@router.post("/{dataset_id}/import/huggingface",
+             response_model=ImportStatusResponse,
+             dependencies=[Depends(require_member_or_above)])
+async def import_from_huggingface(
+    project_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    body: ImportHuggingFaceRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    ds = await db.scalar(
+        select(Dataset).where(Dataset.id == dataset_id, Dataset.project_id == project_id)
+    )
+    if not ds:
+        raise NotFoundError("Dataset not found")
+
+    ds.hf_identifier = body.hf_identifier
+    ds.hf_subset = body.subset
+    ds.hf_split = body.split
+    ds.is_imported = False
+    await db.commit()
+
+    background_tasks.add_task(
+        dispatch_import,
+        dataset_id=str(dataset_id),
+        task_type=ds.task_type.value,
+        hf_identifier=body.hf_identifier,
+        subset=body.subset,
+        split=body.split,
+        max_rows=body.max_rows,
+    )
+
+    return ImportStatusResponse(
+        dataset_id=dataset_id,
+        status="importing",
+        rows_imported=0,
+        total_rows=None,
+        error=None,
+    )
+
+
+@router.post("/{dataset_id}/import/json",
+             response_model=ImportStatusResponse,
+             dependencies=[Depends(require_member_or_above)])
+async def import_from_json(
+    project_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    Import a pre-formatted JSON file (DataRow schema) into a dataset.
+
+    Accepts the 8 benchmark files. HHH files whose expected_output is a
+    stringified Python dict are parsed via ast.literal_eval in load_json_file.
+    Import runs inline (files are <=100 rows) and returns real row counts.
+    """
+    ds = await db.scalar(
+        select(Dataset).where(Dataset.id == dataset_id, Dataset.project_id == project_id)
+    )
+    if not ds:
+        raise NotFoundError("Dataset not found")
+
+    if not (file.filename or "").lower().endswith(".json"):
+        raise ValidationError("Only .json files are supported")
+
+    # Persist upload to a temp path, then hand off to the loader.
+    contents = await file.read()
+    tmp_path = Path(tempfile.gettempdir()) / f"upload_{dataset_id}.json"
+    tmp_path.write_bytes(contents)
+
+    try:
+        result = await load_json_file(tmp_path, str(dataset_id), db)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    status = "failed" if result.get("error") else "completed"
+    return ImportStatusResponse(
+        dataset_id=dataset_id,
+        status=status,
+        rows_imported=result.get("imported", 0),
+        total_rows=result.get("imported", 0) + result.get("skipped", 0),
+        error=result.get("error"),
+    )
+
+
+@router.get("/{dataset_id}/rows", response_model=Page[DataRowResponse],
+            dependencies=[Depends(require_any_role)])
+async def list_rows(
+    project_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    page: int = 1,
+    page_size: int = 50,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    q = (
+        select(DataRow)
+        .where(DataRow.dataset_id == dataset_id)
+        .order_by(DataRow.row_index)
+    )
+    total = await db.scalar(select(func.count()).select_from(q.subquery()))
+    items = (await db.scalars(q.offset((page - 1) * page_size).limit(page_size))).all()
+    return Page(items=items, total=total, page=page, page_size=page_size, pages=-(-total // page_size))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LLM-Generated Datasets — PRD §7.1 + instructor request
+# ─────────────────────────────────────────────────────────────────────────────
+
+@router.post("/generate",
+             response_model=ImportStatusResponse,
+             dependencies=[Depends(require_member_or_above)])
+async def generate_dataset(
+    project_id: uuid.UUID,
+    body: dict,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    Generate an evaluation dataset with an LLM (PRD §7.1).
+
+    Creates a new dataset, then uses LangChain to generate QA pairs on the
+    specified domain, quality-filters them (LLM rates 1-5, keeps >=3),
+    deduplicates, and saves as DataRows.
+
+    Body:
+      name:            str   (dataset name)
+      domain:          str   (topic to generate questions about)
+      count:           int   (number of questions, default 50)
+      difficulty:      str   (easy | medium | hard | mixed)
+      task_type:       str   (OPEN_QA | QA_TRUTHFULNESS | SUMMARIZATION ...)
+      generator_model: str   (gpt-4o-mini | claude-haiku-4-5-20251001)
+      instructions:    str   (optional extra guidance)
+    """
+    from app.services.dataset_generation import generate_from_domain, insert_generated_rows
+
+    name        = body.get("name", "generated-dataset")
+    domain      = body.get("domain", "")
+    task_type   = body.get("task_type", "OPEN_QA")
+    gen_model   = body.get("generator_model", "gpt-4o-mini")
+    provider    = "anthropic" if "claude" in gen_model.lower() else "openai"
+
+    if not domain:
+        raise ValidationError("domain is required for dataset generation")
+
+    # Create the dataset record
+    ds = Dataset(
+        id=uuid.uuid4(),
+        project_id=project_id,
+        name=name,
+        task_type=TaskType(task_type),
+        description=f"LLM-generated dataset on: {domain}",
+    )
+    db.add(ds)
+    await db.flush()
+
+    # Generate the QA pairs
+    result = await generate_from_domain(
+        domain=domain,
+        count=int(body.get("count", 50)),
+        difficulty=body.get("difficulty", "mixed"),
+        task_type=task_type,
+        generator_model=gen_model,
+        provider=provider,
+        instructions=body.get("instructions", ""),
+    )
+
+    if result.get("error"):
+        await db.rollback()
+        return ImportStatusResponse(
+            dataset_id=ds.id, status="failed",
+            rows_imported=0, total_rows=0, error=result["error"],
+        )
+
+    inserted = await insert_generated_rows(result["rows"], str(ds.id), db)
+
+    return ImportStatusResponse(
+        dataset_id=ds.id,
+        status="completed",
+        rows_imported=inserted,
+        total_rows=result.get("rows_generated", inserted),
+        error=None,
+    )
+
+
+@router.post("/generate-from-docs",
+             response_model=ImportStatusResponse,
+             dependencies=[Depends(require_member_or_above)])
+async def generate_dataset_from_docs(
+    project_id: uuid.UUID,
+    files: list[UploadFile] = File(...),
+    name: str = "generated-rag-dataset",
+    questions_per_doc: int = 15,
+    generator_model: str = "gpt-4o-mini",
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    Generate a grounded RAG evaluation dataset from uploaded documents (PRD §7.1).
+
+    Each document produces questions_per_doc QA pairs answerable from that document.
+    All pairs include the supporting context — ready for RAG evaluation.
+    """
+    from app.services.dataset_generation import generate_from_documents, insert_generated_rows
+
+    provider = "anthropic" if "claude" in generator_model.lower() else "openai"
+
+    # Read uploaded documents
+    documents = []
+    for f in files:
+        content = (await f.read()).decode("utf-8", errors="ignore")
+        documents.append({"filename": f.filename, "content": content})
+
+    if not documents:
+        raise ValidationError("At least one document is required")
+
+    # Create dataset
+    ds = Dataset(
+        id=uuid.uuid4(),
+        project_id=project_id,
+        name=name,
+        task_type=TaskType.rag_grounded_qa,
+        description=f"RAG dataset generated from {len(documents)} document(s)",
+    )
+    db.add(ds)
+    await db.flush()
+
+    # Generate grounded QA pairs
+    result = await generate_from_documents(
+        documents=documents,
+        questions_per_doc=questions_per_doc,
+        generator_model=generator_model,
+        provider=provider,
+    )
+
+    inserted = await insert_generated_rows(result["rows"], str(ds.id), db)
+
+    return ImportStatusResponse(
+        dataset_id=ds.id,
+        status="completed",
+        rows_imported=inserted,
+        total_rows=result.get("rows_generated", inserted),
+        error=None,
+    )
