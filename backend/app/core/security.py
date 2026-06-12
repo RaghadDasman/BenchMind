@@ -15,10 +15,12 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # ── Password ──────────────────────────────────────────────────────────────
 
 def hash_password(plain: str) -> str:
+    plain = plain[:72]
     return pwd_context.hash(plain)
 
 
 def verify_password(plain: str, hashed: str) -> bool:
+    plain = plain[:72]
     return pwd_context.verify(plain, hashed)
 
 
