@@ -172,6 +172,39 @@ class RAGService:
         return self.build_index_from_paragraphs(
             paragraphs, titles=titles, collection_name=collection_name
         )
+    
+    def build_index_from_document_records(
+        self,
+        documents: list,
+        collection_name: str | None = None,
+    ):
+        """
+        Build a vector index from Document DB records.
+
+        Used by RAG Comparison.
+        Each Document record must have:
+        - filename
+        - content
+        """
+        paragraphs = []
+        titles = []
+
+        for doc in documents:
+            content = (getattr(doc, "content", "") or "").strip()
+            filename = getattr(doc, "filename", "document")
+
+            if content:
+                paragraphs.append(content)
+                titles.append(filename)
+
+        if not paragraphs:
+            raise ValueError("No document content found in the selected collection")
+
+        return self.build_index_from_paragraphs(
+            paragraphs=paragraphs,
+            titles=titles,
+            collection_name=collection_name,
+        )
 
     def build_index_from_hotpot_metadata(self, metadata: dict):
         """Build index from HotpotQA metadata.context structure."""

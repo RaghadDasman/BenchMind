@@ -40,11 +40,9 @@ class Settings(BaseSettings):
     # ── Evaluation engine ─────────────────────────────────────────────────────
     evaluation_max_concurrency: int = 10
     evaluation_timeout_seconds: int = 60
-    # Judge provider: "groq" (free) | "anthropic" | "openai" | "mock"
-    llm_judge_provider: str = "groq"
-    # Judge model for Groq: llama-3.1-8b-instant (free, fast)
-    # Judge model for Anthropic: claude-haiku-4-5-20251001
-    llm_judge_model: str = "llama-3.1-8b-instant"
+    # Judge provider: "openai"
+    llm_judge_provider: str = "openai"
+    llm_judge_model: str = "gpt-4o-mini"
 
     # ── Embedding ─────────────────────────────────────────────────────────────
     embedding_provider: str = "sentence_transformers"

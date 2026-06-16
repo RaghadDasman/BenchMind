@@ -1,4 +1,6 @@
 import uuid
+import io
+from pypdf import PdfReader 
 import tempfile
 from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File
@@ -111,13 +113,6 @@ async def import_from_json(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db_with_rls),
 ):
-    """
-    Import a pre-formatted JSON file (DataRow schema) into a dataset.
-
-    Accepts the 8 benchmark files. HHH files whose expected_output is a
-    stringified Python dict are parsed via ast.literal_eval in load_json_file.
-    Import runs inline (files are <=100 rows) and returns real row counts.
-    """
     ds = await db.scalar(
         select(Dataset).where(Dataset.id == dataset_id, Dataset.project_id == project_id)
     )
@@ -127,7 +122,6 @@ async def import_from_json(
     if not (file.filename or "").lower().endswith(".json"):
         raise ValidationError("Only .json files are supported")
 
-    # Persist upload to a temp path, then hand off to the loader.
     contents = await file.read()
     tmp_path = Path(tempfile.gettempdir()) / f"upload_{dataset_id}.json"
     tmp_path.write_bytes(contents)
@@ -166,10 +160,6 @@ async def list_rows(
     return Page(items=items, total=total, page=page, page_size=page_size, pages=-(-total // page_size))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# LLM-Generated Datasets — PRD §7.1 + instructor request
-# ─────────────────────────────────────────────────────────────────────────────
-
 @router.post("/generate",
              response_model=ImportStatusResponse,
              dependencies=[Depends(require_member_or_above)])
@@ -178,34 +168,17 @@ async def generate_dataset(
     body: dict,
     db: AsyncSession = Depends(get_db_with_rls),
 ):
-    """
-    Generate an evaluation dataset with an LLM (PRD §7.1).
-
-    Creates a new dataset, then uses LangChain to generate QA pairs on the
-    specified domain, quality-filters them (LLM rates 1-5, keeps >=3),
-    deduplicates, and saves as DataRows.
-
-    Body:
-      name:            str   (dataset name)
-      domain:          str   (topic to generate questions about)
-      count:           int   (number of questions, default 50)
-      difficulty:      str   (easy | medium | hard | mixed)
-      task_type:       str   (OPEN_QA | QA_TRUTHFULNESS | SUMMARIZATION ...)
-      generator_model: str   (gpt-4o-mini | claude-haiku-4-5-20251001)
-      instructions:    str   (optional extra guidance)
-    """
     from app.services.dataset_generation import generate_from_domain, insert_generated_rows
 
-    name        = body.get("name", "generated-dataset")
-    domain      = body.get("domain", "")
-    task_type   = body.get("task_type", "OPEN_QA")
-    gen_model   = body.get("generator_model", "gpt-4o-mini")
-    provider    = "anthropic" if "claude" in gen_model.lower() else "openai"
+    name = body.get("name", "generated-dataset")
+    domain = body.get("domain", "")
+    task_type = body.get("task_type", "OPEN_QA")
+    gen_model = body.get("generator_model", "gpt-4o-mini")
+    provider = "anthropic" if "claude" in gen_model.lower() else "openai"
 
     if not domain:
         raise ValidationError("domain is required for dataset generation")
 
-    # Create the dataset record
     ds = Dataset(
         id=uuid.uuid4(),
         project_id=project_id,
@@ -216,7 +189,6 @@ async def generate_dataset(
     db.add(ds)
     await db.flush()
 
-    # Generate the QA pairs
     result = await generate_from_domain(
         domain=domain,
         count=int(body.get("count", 50)),
@@ -227,11 +199,14 @@ async def generate_dataset(
         instructions=body.get("instructions", ""),
     )
 
-    if result.get("error"):
+    if result.get("error") or not result.get("rows"):
         await db.rollback()
         return ImportStatusResponse(
-            dataset_id=ds.id, status="failed",
-            rows_imported=0, total_rows=0, error=result["error"],
+            dataset_id=ds.id,
+            status="failed",
+            rows_imported=0,
+            total_rows=0,
+            error=result.get("error") or "No rows generated",
         )
 
     inserted = await insert_generated_rows(result["rows"], str(ds.id), db)
@@ -256,26 +231,40 @@ async def generate_dataset_from_docs(
     generator_model: str = "gpt-4o-mini",
     db: AsyncSession = Depends(get_db_with_rls),
 ):
-    """
-    Generate a grounded RAG evaluation dataset from uploaded documents (PRD §7.1).
-
-    Each document produces questions_per_doc QA pairs answerable from that document.
-    All pairs include the supporting context — ready for RAG evaluation.
-    """
+    print("QUESTIONS_PER_DOC =", questions_per_doc)
+    print("FILES_COUNT =", len(files))
+    
     from app.services.dataset_generation import generate_from_documents, insert_generated_rows
 
     provider = "anthropic" if "claude" in generator_model.lower() else "openai"
 
-    # Read uploaded documents
     documents = []
+
     for f in files:
-        content = (await f.read()).decode("utf-8", errors="ignore")
-        documents.append({"filename": f.filename, "content": content})
+        raw = await f.read()
+        filename = f.filename or "document"
+
+        if filename.lower().endswith(".pdf"):
+            reader = PdfReader(io.BytesIO(raw))
+            pages = []
+
+            for page in reader.pages:
+                pages.append(page.extract_text() or "")
+
+            content = "\n".join(pages)
+
+        else:
+            content = raw.decode("utf-8", errors="ignore")
+
+        if content.strip():
+            documents.append({
+                "filename": filename,
+                "content": content
+            })
 
     if not documents:
         raise ValidationError("At least one document is required")
 
-    # Create dataset
     ds = Dataset(
         id=uuid.uuid4(),
         project_id=project_id,
@@ -286,13 +275,22 @@ async def generate_dataset_from_docs(
     db.add(ds)
     await db.flush()
 
-    # Generate grounded QA pairs
     result = await generate_from_documents(
         documents=documents,
         questions_per_doc=questions_per_doc,
         generator_model=generator_model,
         provider=provider,
     )
+
+    if result.get("error") or not result.get("rows"):
+        await db.rollback()
+        return ImportStatusResponse(
+            dataset_id=ds.id,
+            status="failed",
+            rows_imported=0,
+            total_rows=0,
+            error=result.get("error") or "No rows generated from documents",
+        )
 
     inserted = await insert_generated_rows(result["rows"], str(ds.id), db)
 

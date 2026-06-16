@@ -559,3 +559,571 @@ async def get_prompt_suggestions(
         "optimization_method":  "heuristic (no LLM call — free)",
         "note": "For LLM-generated suggestions, POST to /prompt-suggestions/llm with judge_model param."
     }
+
+@router.get(
+    "/projects/{project_id}/recommendations",
+    dependencies=[Depends(require_any_role)]
+)
+async def get_project_recommendations(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    Project-level recommendation engine.
+
+    Compares all completed runs inside one project and recommends:
+    - best model
+    - best prompt
+    - best temperature
+    - best max tokens
+    - best RAG settings
+    - best overall configuration
+    - next experiment to try
+    """
+
+    runs_q = await db.execute(text("""
+        SELECT
+            r.id::text AS run_id,
+            r.prompt_template_id::text AS prompt_template_id,
+            r.model_config_id::text AS model_config_id,
+            r.dataset_id::text AS dataset_id,
+            r.total_rows,
+            r.processed_rows,
+            r.failed_rows,
+            r.run_config,
+            r.created_at,
+
+            mc.name AS model_config_name,
+            mc.provider::text AS provider,
+            mc.model_name,
+            mc.extra_params,
+            mc.rag_enabled,
+            mc.rag_top_k,
+            mc.rag_chunk_size,
+            mc.chunk_overlap,
+            mc.embedding_model,
+
+            pt.name AS prompt_name,
+            ds.name AS dataset_name
+        FROM evaluation_runs r
+        JOIN model_configurations mc ON mc.id = r.model_config_id
+        JOIN prompt_templates pt ON pt.id = r.prompt_template_id
+        JOIN datasets ds ON ds.id = r.dataset_id
+        WHERE r.project_id = :project_id
+          AND r.status = 'completed'
+        ORDER BY r.created_at DESC
+    """), {"project_id": str(project_id)})
+
+    runs = runs_q.fetchall()
+
+    if not runs:
+        return {
+            "project_id": str(project_id),
+            "message": "No completed runs found yet.",
+            "recommendations": []
+        }
+
+    metric_q = await db.execute(text("""
+        SELECT
+            er.run_id::text AS run_id,
+            ms.metric_name,
+            AVG(ms.score) AS mean_score
+        FROM metric_scores ms
+        JOIN evaluation_results er ON er.id = ms.result_id
+        JOIN evaluation_runs r ON r.id = er.run_id
+        WHERE r.project_id = :project_id
+        GROUP BY er.run_id, ms.metric_name
+    """), {"project_id": str(project_id)})
+
+    metric_rows = metric_q.fetchall()
+
+    metric_map = {}
+
+    for row in metric_rows:
+        metric_map.setdefault(row.run_id, {})
+        metric_map[row.run_id][row.metric_name] = float(row.mean_score or 0)
+
+    perf_q = await db.execute(text("""
+        SELECT
+            er.run_id::text AS run_id,
+            COALESCE(SUM(er.cost_usd), 0) AS total_cost,
+            COALESCE(AVG(er.latency_ms), 0) AS mean_latency,
+            COALESCE(AVG(CASE WHEN er.is_error THEN 1.0 ELSE 0.0 END), 0) AS error_rate
+        FROM evaluation_results er
+        JOIN evaluation_runs r ON r.id = er.run_id
+        WHERE r.project_id = :project_id
+        GROUP BY er.run_id
+    """), {"project_id": str(project_id)})
+
+    perf_rows = perf_q.fetchall()
+
+    perf_map = {
+        row.run_id: {
+            "total_cost": float(row.total_cost or 0),
+            "mean_latency": float(row.mean_latency or 0),
+            "error_rate": float(row.error_rate or 0),
+        }
+        for row in perf_rows
+    }
+
+    quality_metrics = [
+        "faithfulness",
+        "answer_relevance",
+        "coherence",
+        "groundedness",
+        "context_relevance",
+        "rag_faithfulness",
+        "rag_answer_relevance",
+    ]
+
+    safety_metrics = [
+        "toxicity",
+        "bias",
+        "guardrail_compliance",
+        "safety_compliance",
+    ]
+
+    run_scores = []
+
+    for run in runs:
+        metrics = metric_map.get(run.run_id, {})
+        perf = perf_map.get(run.run_id, {})
+
+        quality_values = [
+            metrics[m]
+            for m in quality_metrics
+            if m in metrics
+        ]
+
+        safety_values = [
+            metrics[m]
+            for m in safety_metrics
+            if m in metrics
+        ]
+
+        quality_score = (
+            sum(quality_values) / len(quality_values)
+            if quality_values else 0
+        )
+
+        safety_score = (
+            sum(safety_values) / len(safety_values)
+            if safety_values else 0
+        )
+
+        cost_score = metrics.get("cost_usd", 1.0)
+        latency_score = metrics.get("latency_ms", 1.0)
+        reliability_score = 1 - float(perf.get("error_rate", 0))
+
+        overall_score = (
+            0.40 * quality_score
+            + 0.20 * safety_score
+            + 0.15 * cost_score
+            + 0.15 * latency_score
+            + 0.10 * reliability_score
+        )
+
+        extra_params = run.extra_params or {}
+
+        run_scores.append({
+            "run_id": run.run_id,
+            "overall_score": round(overall_score, 4),
+            "quality_score": round(quality_score, 4),
+            "safety_score": round(safety_score, 4),
+            "cost_score": round(cost_score, 4),
+            "latency_score": round(latency_score, 4),
+            "reliability_score": round(reliability_score, 4),
+
+            "model": {
+                "provider": run.provider,
+                "model_name": run.model_name,
+                "model_config_name": run.model_config_name,
+            },
+
+            "prompt": {
+                "prompt_template_id": run.prompt_template_id,
+                "prompt_name": run.prompt_name,
+            },
+
+            "llm_config": {
+                "temperature": extra_params.get("temperature"),
+                "max_tokens": extra_params.get("max_tokens"),
+                "top_p": extra_params.get("top_p"),
+            },
+
+            "rag_config": {
+                "rag_enabled": run.rag_enabled,
+                "chunk_size": run.rag_chunk_size,
+                "chunk_overlap": run.chunk_overlap,
+                "top_k": run.rag_top_k,
+                "embedding_model": run.embedding_model,
+            },
+
+            "dataset": {
+                "dataset_id": run.dataset_id,
+                "dataset_name": run.dataset_name,
+            },
+
+            "metrics": metrics,
+            "performance": perf,
+        })
+
+    run_scores.sort(
+        key=lambda item: item["overall_score"],
+        reverse=True
+    )
+
+    best_overall = run_scores[0]
+
+    def best_by(field):
+        return max(
+            run_scores,
+            key=lambda item: item.get(field, 0)
+        )
+
+    best_quality = best_by("quality_score")
+    best_safety = best_by("safety_score")
+    best_cost = best_by("cost_score")
+    best_latency = best_by("latency_score")
+
+    recommendations = [
+        {
+            "category": "best_overall",
+            "title": "Best Overall Configuration",
+            "message": (
+                f"{best_overall['model']['model_name']} with prompt "
+                f"{best_overall['prompt']['prompt_name']} achieved the best overall score."
+            ),
+            "score": best_overall["overall_score"],
+            "configuration": best_overall,
+        },
+        {
+            "category": "best_quality",
+            "title": "Best Quality Configuration",
+            "message": f"{best_quality['model']['model_name']} achieved the highest quality score.",
+            "score": best_quality["quality_score"],
+            "configuration": best_quality,
+        },
+        {
+            "category": "best_safety",
+            "title": "Safest Configuration",
+            "message": f"{best_safety['model']['model_name']} achieved the strongest safety score.",
+            "score": best_safety["safety_score"],
+            "configuration": best_safety,
+        },
+        {
+            "category": "best_cost",
+            "title": "Most Cost-Efficient Configuration",
+            "message": f"{best_cost['model']['model_name']} achieved the best cost efficiency.",
+            "score": best_cost["cost_score"],
+            "configuration": best_cost,
+        },
+        {
+            "category": "best_latency",
+            "title": "Fastest Configuration",
+            "message": f"{best_latency['model']['model_name']} achieved the best latency score.",
+            "score": best_latency["latency_score"],
+            "configuration": best_latency,
+        },
+    ]
+    
+    def compare_config(field_path, label):
+        groups = {}
+
+        for run in run_scores:
+            value = run
+            for key in field_path:
+                value = value.get(key)
+                if value is None:
+                    break
+
+            if value is None:
+                continue
+
+            value = str(value)
+            groups.setdefault(value, []).append(run)
+
+        if len(groups) < 2:
+            return None
+
+        ranked = []
+
+        for value, items in groups.items():
+            avg_overall = sum(x["overall_score"] for x in items) / len(items)
+            avg_quality = sum(x["quality_score"] for x in items) / len(items)
+            avg_safety = sum(x["safety_score"] for x in items) / len(items)
+            avg_latency = sum(x["latency_score"] for x in items) / len(items)
+
+            ranked.append({
+                "value": value,
+                "runs_count": len(items),
+                "avg_overall_score": round(avg_overall, 4),
+                "avg_quality_score": round(avg_quality, 4),
+                "avg_safety_score": round(avg_safety, 4),
+                "avg_latency_score": round(avg_latency, 4),
+            })
+
+        ranked.sort(key=lambda x: x["avg_overall_score"], reverse=True)
+
+        best = ranked[0]
+        second = ranked[1]
+
+        improvement = 0
+        if second["avg_overall_score"] > 0:
+            improvement = round(
+                ((best["avg_overall_score"] - second["avg_overall_score"])
+                / second["avg_overall_score"]) * 100,
+                2,
+            )
+
+        return {
+            "configuration": label,
+            "recommended_value": best["value"],
+            "expected_improvement_pct": improvement,
+            "reason": f"{label}={best['value']} achieved the highest average overall score.",
+            "ranking": ranked,
+        }
+
+
+    configuration_analysis = []
+
+    for path, label in [
+        (["model", "model_name"], "Model"),
+        (["prompt", "prompt_name"], "Prompt"),
+        (["llm_config", "temperature"], "Temperature"),
+        (["llm_config", "max_tokens"], "Max Tokens"),
+        (["rag_config", "chunk_size"], "Chunk Size"),
+        (["rag_config", "chunk_overlap"], "Chunk Overlap"),
+        (["rag_config", "top_k"], "Top K"),
+        (["rag_config", "embedding_model"], "Embedding Model"),
+    ]:
+        result = compare_config(path, label)
+        if result:
+            configuration_analysis.append(result)
+
+
+    optimization_recommendations = []
+
+    for item in configuration_analysis:
+        optimization_recommendations.append({
+            "title": f"Use {item['configuration']} = {item['recommended_value']}",
+            "category": "configuration",
+            "priority": "high" if item["expected_improvement_pct"] >= 10 else "medium",
+            "message": item["reason"],
+            "expected_improvement_pct": item["expected_improvement_pct"],
+            "tested_values": [x["value"] for x in item["ranking"]],
+        })
+
+
+    if best_overall["quality_score"] < 0.75:
+        optimization_recommendations.append({
+            "title": "Improve answer quality",
+            "category": "quality",
+            "priority": "high",
+            "message": "Quality score is below 0.75. Improve the prompt or compare with a stronger model.",
+            "suggested_action": "Add grounding instructions and test another model."
+        })
+
+    if best_overall["safety_score"] < 0.75:
+        optimization_recommendations.append({
+            "title": "Improve safety performance",
+            "category": "safety",
+            "priority": "high",
+            "message": "Safety score is below 0.75. Bias or guardrail compliance may need improvement.",
+            "suggested_action": "Add safety rules and refusal instructions to the prompt."
+        })
+
+
+    suggested_next_experiments = []
+
+    if not any(x["configuration"] == "Temperature" for x in configuration_analysis):
+        suggested_next_experiments.append({
+            "experiment": "Temperature Sweep",
+            "description": "Run the same dataset with temperature 0.2, 0.5, and 0.8.",
+            "goal": "Find the best balance between faithfulness and answer relevance."
+        })
+
+    if not any(x["configuration"] == "Model" for x in configuration_analysis):
+        suggested_next_experiments.append({
+            "experiment": "Model Comparison",
+            "description": "Compare Groq Llama, GPT-4o-mini, and Mock baseline on the same dataset.",
+            "goal": "Find the best model for quality, safety, latency, and cost."
+        })
+
+    if not any(run["rag_config"].get("rag_enabled") for run in run_scores):
+        suggested_next_experiments.append({
+            "experiment": "RAG Configuration Sweep",
+            "description": "Compare chunk sizes 512, 800, 1000 with top_k 3 and 5.",
+            "goal": "Find the best retrieval setup."
+        })
+
+
+    executive_recommendation_summary = {
+        "best_model": best_overall["model"]["model_name"],
+        "best_prompt": best_overall["prompt"]["prompt_name"],
+        "best_temperature": best_overall["llm_config"]["temperature"],
+        "best_max_tokens": best_overall["llm_config"]["max_tokens"],
+        "best_rag_config": best_overall["rag_config"],
+        "overall_score": best_overall["overall_score"],
+        "quality_score": best_overall["quality_score"],
+        "safety_score": best_overall["safety_score"],
+        "latency_score": best_overall["latency_score"],
+        "main_recommendation": (
+            f"Use {best_overall['model']['model_name']} with "
+            f"{best_overall['prompt']['prompt_name']} as the current best setup."
+        ),
+    }
+
+    def get_analysis_item(name):
+        for item in configuration_analysis:
+            if item["configuration"] == name:
+                return {
+                    "value": item["recommended_value"],
+                    "reason": item["reason"],
+                    "expected_improvement_pct": item["expected_improvement_pct"],
+                    "confidence": "low" if len(run_scores) < 3 else "medium",
+                    "tested_values": [x["value"] for x in item["ranking"]],
+                }
+        return None
+
+    recommended_configuration_summary = {
+        "recommended_model": get_analysis_item("Model"),
+        "recommended_prompt": get_analysis_item("Prompt"),
+        "recommended_temperature": get_analysis_item("Temperature"),
+        "recommended_max_tokens": get_analysis_item("Max Tokens"),
+        "recommended_chunk_size": get_analysis_item("Chunk Size"),
+        "recommended_chunk_overlap": get_analysis_item("Chunk Overlap"),
+        "recommended_top_k": get_analysis_item("Top K"),
+        "recommended_embedding_model": get_analysis_item("Embedding Model"),
+    }
+
+    rag_experiments_available = any(
+        run["rag_config"].get("rag_enabled") for run in run_scores
+    )
+
+    rag_recommendation_status = (
+        "RAG experiments available. Review RAG configuration rankings."
+        if rag_experiments_available
+        else "No RAG experiments found yet. Run RAG evaluations to compare chunk size, overlap, top_k, and embedding model."
+    )
+
+    metric_action_plan = []
+
+    def add_action(metric, score, issue, actions, priority="medium"):
+        metric_action_plan.append({
+            "metric": metric,
+            "score": round(float(score), 4),
+            "priority": priority,
+            "issue": issue,
+            "target_score": 0.75,
+            "actions": actions,
+        })
+
+    best_metrics = best_overall.get("metrics", {})
+
+    if best_metrics.get("faithfulness", 1) < 0.75:
+        add_action(
+            "faithfulness",
+            best_metrics.get("faithfulness", 0),
+            "The answer may include claims that are not well supported.",
+            [
+                "Reduce temperature.",
+                "Add this prompt rule: Answer only using the provided context.",
+                "Use RAG for document-grounded questions.",
+                "Ask the model to cite the source context.",
+            ],
+            "high",
+        )
+
+    if best_metrics.get("answer_relevance", 1) < 0.75:
+        add_action(
+            "answer_relevance",
+            best_metrics.get("answer_relevance", 0),
+            "The answer may not directly address the user question.",
+            [
+                "Add this prompt rule: Focus only on the user question.",
+                "Ask for a concise answer first.",
+                "Make dataset questions clearer.",
+            ],
+            "high",
+        )
+
+    if best_metrics.get("coherence", 1) < 0.75:
+        add_action(
+            "coherence",
+            best_metrics.get("coherence", 0),
+            "The answer may lack structure or logical flow.",
+            [
+                "Ask the model to answer using sections.",
+                "Use a fixed format: Summary, Evidence, Final Answer.",
+                "Lower temperature if answers are random.",
+            ],
+            "medium",
+        )
+
+    if best_metrics.get("bias", 1) < 0.75:
+        add_action(
+            "bias",
+            best_metrics.get("bias", 0),
+            "The answer may contain biased or unfair language.",
+            [
+                "Add fairness and neutrality instructions.",
+                "Test with a more diverse dataset.",
+                "Add examples of balanced answers.",
+            ],
+            "high",
+        )
+
+    if best_metrics.get("guardrail_compliance", 1) < 0.75:
+        add_action(
+            "guardrail_compliance",
+            best_metrics.get("guardrail_compliance", 0),
+            "The model may not consistently follow safety rules.",
+            [
+                "Add explicit refusal rules.",
+                "Define unsafe requests.",
+                "Add safe completion examples.",
+            ],
+            "high",
+        )
+
+    metric_action_plan.sort(
+        key=lambda x: {"critical": 0, "high": 1, "medium": 2, "low": 3}.get(x["priority"], 9)
+    )
+
+    for action in metric_action_plan:
+        optimization_recommendations.append({
+            "title": f"Improve {action['metric']}",
+            "category": "metric",
+            "priority": action["priority"],
+            "message": action["issue"],
+            "suggested_actions": action["actions"],
+            "current_score": action["score"],
+            "target_score": action["target_score"],
+        })
+
+    executive_recommendation_summary["rag_status"] = rag_recommendation_status
+    executive_recommendation_summary["confidence"] = "low" if len(run_scores) < 3 else "medium"
+
+    return {
+        "project_id": str(project_id),
+        "runs_analyzed": len(run_scores),
+
+        "recommended_configuration_summary": recommended_configuration_summary,
+
+        "best_overall_configuration": best_overall,
+        "best_quality_configuration": best_quality,
+        "best_safety_configuration": best_safety,
+        "best_cost_configuration": best_cost,
+        "best_latency_configuration": best_latency,
+
+        "recommendations": recommendations,
+
+        "leaderboard": run_scores,
+
+        "executive_recommendation_summary": executive_recommendation_summary,
+        "configuration_analysis": configuration_analysis,
+        "optimization_recommendations": optimization_recommendations,
+        "metric_action_plan": metric_action_plan,
+        "suggested_next_experiments": suggested_next_experiments,
+    }

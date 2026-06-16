@@ -55,6 +55,7 @@ async def _run_pipeline(run_id: str) -> dict:
         EvaluationRun, EvaluationResult, MetricScore,
         DataRow, PromptTemplate, ModelConfiguration,
         EvaluationTemplate, RunStatus, ModelPricingConfig,
+        Document,
     )
     from app.evaluators.registry import get_evaluators
     from app.services.langchain_service import LangChainService
@@ -113,6 +114,7 @@ async def _run_pipeline(run_id: str) -> dict:
                 rag_service = (
                     RAGService(
                         chunk_size=getattr(model_cfg, "rag_chunk_size", 512),
+                        chunk_overlap=getattr(model_cfg, "chunk_overlap", 64),
                         top_k=getattr(model_cfg, "rag_top_k", 3),
                     )
                     if rag_enabled else None
@@ -128,9 +130,27 @@ async def _run_pipeline(run_id: str) -> dict:
                             t0 = time.monotonic()
 
                             if rag_enabled and rag_service is not None:
-                                index = rag_service.build_index_from_hotpot_metadata(
-                                    row.metadata_ or {}
-                                )
+                                run_config = run.run_config or {}
+                                collection_id = run_config.get("collection_id")
+
+                                if collection_id:
+                                    docs = (
+                                        await row_db.scalars(
+                                            select(Document)
+                                            .where(Document.collection_id == uuid.UUID(collection_id))
+                                            .order_by(Document.created_at)
+                                        )
+                                    ).all()
+
+                                    index = rag_service.build_index_from_document_records(
+                                        documents=docs,
+                                        collection_name=f"collection_{collection_id}",
+                                    )
+                                else:
+                                    index = rag_service.build_index_from_hotpot_metadata(
+                                        row.metadata_ or {}
+                                    )
+
                                 llm_response = await rag_service.rag_complete(
                                     index, row.input, llm_service
                                 )

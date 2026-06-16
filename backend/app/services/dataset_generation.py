@@ -32,9 +32,12 @@ log = structlog.get_logger()
 
 class _GenConfig:
     """Minimal config object matching what LangChainService expects."""
+
     def __init__(self, model_name: str, provider: str):
+        from app.models import LLMProvider
+
         self.model_name = model_name
-        self.provider = type("P", (), {"value": provider})()
+        self.provider = LLMProvider(provider)
         self.api_key_ref = (
             "OPENAI_API_KEY" if provider == "openai"
             else "ANTHROPIC_API_KEY" if provider == "anthropic"
@@ -288,21 +291,32 @@ async def generate_from_documents(
 
 
 async def insert_generated_rows(rows: list[dict], dataset_id: str, db) -> int:
-    """Insert generated DataRow dicts into the database. Returns count inserted."""
-    from app.models import DataRow
+    from app.models import DataRow, Dataset
+
+    dataset_uuid = uuid.UUID(dataset_id)
 
     count = 0
+
     for r in rows:
         row = DataRow(
             id=uuid.uuid4(),
-            dataset_id=uuid.UUID(dataset_id),
+            dataset_id=dataset_uuid,
             row_index=r["row_index"],
             input=r["input"],
             expected_output=r.get("expected_output"),
             context=r.get("context"),
             metadata_=r.get("metadata", {}),
         )
+
         db.add(row)
         count += 1
+
+    dataset = await db.get(Dataset, dataset_uuid)
+
+    if dataset:
+        dataset.total_rows = count
+        dataset.is_imported = True
+
     await db.commit()
+
     return count

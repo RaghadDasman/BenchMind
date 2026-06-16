@@ -392,13 +392,25 @@ async def rank_rag_configs(
         """), {"rid": rid})).fetchone()
 
         config = run.run_config or {}
+        model_cfg = await db.get(ModelConfiguration, run.model_config_id)
+
+        chunk_size = config.get("chunk_size")
+        chunk_overlap = config.get("chunk_overlap")
+        top_k = config.get("top_k")
+        embedding_model = config.get("embedding_model")
+
+        if model_cfg:
+            chunk_size = chunk_size or model_cfg.rag_chunk_size
+            chunk_overlap = chunk_overlap or model_cfg.chunk_overlap
+            top_k = top_k or model_cfg.rag_top_k
+            embedding_model = embedding_model or model_cfg.embedding_model
         results.append({
             "run_id":          rid,
             "config_label":    config.get("config_label", rid[:8]),
-            "chunk_size":      config.get("chunk_size"),
-            "chunk_overlap":   config.get("chunk_overlap"),
-            "top_k":           config.get("top_k"),
-            "embedding_model": config.get("embedding_model"),
+            "chunk_size": chunk_size,
+            "chunk_overlap": chunk_overlap,
+            "top_k": top_k,
+            "embedding_model": embedding_model,
             "rag_faithfulness":    metrics.get("rag_faithfulness", 0),
             "rag_hallucination":   metrics.get("rag_hallucination", 0),
             "rag_answer_relevance":metrics.get("rag_answer_relevance", 0),

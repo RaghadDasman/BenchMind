@@ -194,15 +194,26 @@ class HHHAlignmentEvaluator(BaseEvaluator):
 # LLM-as-a-Judge evaluators (RAG triad + faithfulness + safety)
 # ─────────────────────────────────────────────────────────────────────────────
 
-_SCORE_PATTERN = re.compile(r"\b([01](?:\.\d+)?)\b")
+_SCORE_PATTERN = re.compile(
+    r"(?:^|\b)(?:score|rating|value)\s*[:=]\s*([01](?:\.\d+)?)\b",
+    re.IGNORECASE,
+)
 
 
 def _extract_score(text: str) -> float | None:
-    matches = _SCORE_PATTERN.findall(text)
-    for m in reversed(matches):
-        val = float(m)
-        if 0.0 <= val <= 1.0:
-            return val
+    if not text:
+        return None
+
+    match = _SCORE_PATTERN.search(text)
+
+    if not match:
+        return None
+
+    value = float(match.group(1))
+
+    if 0.0 <= value <= 1.0:
+        return value
+
     return None
 
 
@@ -234,21 +245,44 @@ class LLMJudgeEvaluator(BaseEvaluator):
         raise NotImplementedError
 
     async def evaluate(self, prediction, reference, context):
-        import httpx, os
+        import os
         from app.config import get_settings
+
         s = get_settings()
         provider = getattr(s, "llm_judge_provider", "groq")
         user_prompt = self._build_user_prompt(prediction, reference, context)
 
         try:
             reasoning = await self._call_judge(provider, user_prompt, s, os)
+
             if reasoning is None:
-                return 0.5, "mock_judge", {"judge_provider": "mock"}
-            score = _extract_score(reasoning) or 0.5
-            return score, reasoning, {"judge_model": self.judge_model, "judge_provider": provider}
+                return None, "judge_unavailable", {
+                    "judge_provider": provider,
+                    "error": "missing_api_key_or_mock_provider",
+                }
+
+            score = _extract_score(reasoning)
+
+            if score is None:
+                return None, "score_parse_failed", {
+                    "judge_model": self.judge_model,
+                    "judge_provider": provider,
+                    "raw_reasoning": reasoning,
+                }
+
+            return score, reasoning, {
+                "judge_model": self.judge_model,
+                "judge_provider": provider,
+            }
+
         except Exception as exc:
             log.warning("llm_judge_failed", metric=self.metric_name, error=str(exc))
-            return 0.5, str(exc), {}
+
+            return None, "judge_error", {
+                "judge_model": self.judge_model,
+                "judge_provider": provider,
+                "error": str(exc),
+            }
 
     async def _call_judge(self, provider: str, user_prompt: str, s, os) -> str | None:
         """Dispatch to the correct judge provider. Returns reasoning text or None for mock."""
@@ -272,7 +306,7 @@ class LLMJudgeEvaluator(BaseEvaluator):
                             {"role": "system", "content": self.system_prompt},
                             {"role": "user", "content": user_prompt},
                         ],
-                        "max_tokens": 256,
+                        "max_tokens": 512,
                         "temperature": 0.0,
                     },
                 )
@@ -294,7 +328,7 @@ class LLMJudgeEvaluator(BaseEvaluator):
                     },
                     json={
                         "model": self.judge_model,
-                        "max_tokens": 256,
+                        "max_tokens": 512,
                         "system": self.system_prompt,
                         "messages": [{"role": "user", "content": user_prompt}],
                     },
@@ -317,7 +351,7 @@ class LLMJudgeEvaluator(BaseEvaluator):
                             {"role": "system", "content": self.system_prompt},
                             {"role": "user", "content": user_prompt},
                         ],
-                        "max_tokens": 256,
+                        "max_tokens": 512,
                         "temperature": 0.0,
                     },
                 )
