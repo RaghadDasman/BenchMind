@@ -1,0 +1,46 @@
+name: BenchMind Eval Gate
+
+# CI/CD evaluation gate (PRD §9 / §15). Blocks the pipeline when a BenchMind
+# evaluation run regresses below the thresholds in gate_thresholds.json.
+#
+# Required repo secrets:
+#   BENCHMIND_URL    — base URL of the BenchMind API (e.g. https://api.example.com)
+#   BENCHMIND_TOKEN  — a valid access token
+# Required inputs (or env): PROJECT_ID, RUN_ID
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: "BenchMind project UUID"
+        required: true
+      run_id:
+        description: "Evaluation run UUID to gate on"
+        required: true
+  # Example: also run on PRs once you wire a run-creation step before the gate.
+  # pull_request:
+  #   branches: [ main ]
+
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    env:
+      BENCHMIND_URL: ${{ secrets.BENCHMIND_URL }}
+      BENCHMIND_TOKEN: ${{ secrets.BENCHMIND_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CLI deps
+        run: pip install typer rich httpx
+
+      - name: Run evaluation gate
+        run: |
+          python -m cli.main gate \
+            "${{ github.event.inputs.project_id }}" \
+            "${{ github.event.inputs.run_id }}" \
+            --thresholds gate_thresholds.json
+        # Exit code 1 from the gate fails this step → blocks the workflow.

@@ -39,6 +39,21 @@ class LangChainService:
         extra    = self.cfg.extra_params or {}
         api_key  = os.getenv(self.cfg.api_key_ref or "", "")
 
+        # ── PRD §7.3 Reproducibility: provider-aware plan ───────────────
+        # OpenAI / Groq / Ollama accept `seed`. Anthropic / HuggingFace do not,
+        # so when a seed is requested we force temperature=0 (best-effort
+        # determinism) and record the honest guarantee. See services/reproducibility.
+        from app.services.reproducibility import plan as _repro_plan
+        seed = getattr(self.cfg, "seed", None)
+        _repro = _repro_plan(
+            provider.value if hasattr(provider, "value") else str(provider),
+            seed,
+            extra.get("temperature", 0.0),
+        )
+        self.repro = _repro  # exposed so the run snapshot can record the guarantee
+        seed_kwargs = {"seed": _repro["seed_applied"]} if _repro["seed_applied"] is not None else {}
+        _temp = _repro["effective_temperature"]
+
         # ── Zero-cost mock provider (dry-run benchmarking) ─────────────
         # Use provider="mock" or model_name="mock" for $0 evaluation.
         # Returns expected_output as prediction — all deterministic metrics
@@ -55,8 +70,9 @@ class LangChainService:
                 model=self.cfg.model_name or "llama-3.1-8b-instant",
                 api_key=groq_key,
                 base_url="https://api.groq.com/openai/v1",
-                temperature=extra.get("temperature", 0.0),
+                temperature=_temp,
                 max_tokens=extra.get("max_tokens", 1024),
+                seed=_repro["seed_applied"],
             )
 
         if provider == LLMProvider.openai:
@@ -64,15 +80,16 @@ class LangChainService:
             return ChatOpenAI(
                 model=self.cfg.model_name,
                 api_key=api_key or os.getenv("OPENAI_API_KEY", ""),
-                temperature=extra.get("temperature", 0.0),
+                temperature=_temp,
                 max_tokens=extra.get("max_tokens", 1024),
+                seed=_repro["seed_applied"],
             )
         elif provider == LLMProvider.anthropic:
             from langchain_anthropic import ChatAnthropic
             return ChatAnthropic(
                 model=self.cfg.model_name,
                 api_key=api_key or os.getenv("ANTHROPIC_API_KEY", ""),
-                temperature=extra.get("temperature", 0.0),
+                temperature=_temp,
                 max_tokens=extra.get("max_tokens", 1024),
             )
         elif provider == LLMProvider.huggingface:
@@ -89,7 +106,8 @@ class LangChainService:
                 model=self.cfg.model_name,
                 api_key=api_key or "ollama",
                 base_url=self.cfg.base_url or "http://localhost:11434/v1",
-                temperature=extra.get("temperature", 0.0),
+                temperature=_temp,
+                seed=_repro["seed_applied"],
             )
 
     def _get_llm(self):

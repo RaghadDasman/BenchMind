@@ -1,119 +1,108 @@
 {
   "_meta": {
-    "description": "Simulated benchmark results for BenchMind demo — PRD Section 12 (Multi-model benchmark results)",
-    "generated": "2026-06-05",
-    "datasets": ["xsum_summarization_100", "hotpot_qa_distractor_100", "hhh_alignment"],
-    "note": "Replace with actual results after running: python -m cli.main run create ..."
+    "description": "REAL multi-model benchmark (PRD §12) — computed by running models.",
+    "generated_at": "2026-06-18T12:06:10.062352+00:00",
+    "sample_rows_per_dataset": 5,
+    "metrics_kind": "rule-based (deterministic, free) + measured latency/cost",
+    "note": "Regenerate: python scripts/generate_benchmark.py"
   },
-  "experiment": "gpt4o-vs-haiku-vs-mini",
+  "experiment": "groq-8b-vs-70b-vs-mock",
   "runs": [
     {
-      "run_id": "run-001",
-      "model": "gpt-4o",
-      "provider": "openai",
+      "run_id": "real-001",
+      "model": "llama-3.1-8b-instant",
+      "provider": "groq",
       "dataset": "xsum_summarization_100",
       "task_type": "SUMMARIZATION",
-      "total_rows": 100,
+      "total_rows": 5,
       "metrics": {
-        "rougeL": 0.412, "rouge1": 0.489, "coherence": 0.87,
-        "answer_relevance": 0.91, "faithfulness": 0.88,
-        "latency_ms": 2840, "cost_usd": 0.0312,
-        "embedding_similarity": 0.78
-      },
-      "cost_tier": "High", "latency_tier": "Medium"
+        "rougeL": 0.272,
+        "rouge1": 0.3325,
+        "token_f1": 0.2996,
+        "latency_ms": 11590,
+        "cost_usd": 8.4e-05
+      }
     },
     {
-      "run_id": "run-002",
-      "model": "claude-haiku-4-5-20251001",
-      "provider": "anthropic",
+      "run_id": "real-002",
+      "model": "llama-3.3-70b-versatile",
+      "provider": "groq",
       "dataset": "xsum_summarization_100",
       "task_type": "SUMMARIZATION",
-      "total_rows": 100,
+      "total_rows": 5,
       "metrics": {
-        "rougeL": 0.389, "rouge1": 0.461, "coherence": 0.84,
-        "answer_relevance": 0.88, "faithfulness": 0.85,
-        "latency_ms": 1120, "cost_usd": 0.0041,
-        "embedding_similarity": 0.74
-      },
-      "cost_tier": "Low", "latency_tier": "Fast"
+        "rougeL": 0.2321,
+        "rouge1": 0.2907,
+        "token_f1": 0.2697,
+        "latency_ms": 590,
+        "cost_usd": 0.000966
+      }
     },
     {
-      "run_id": "run-003",
-      "model": "gpt-4o-mini",
-      "provider": "openai",
+      "run_id": "real-003",
+      "model": "mock",
+      "provider": "mock",
       "dataset": "xsum_summarization_100",
       "task_type": "SUMMARIZATION",
-      "total_rows": 100,
+      "total_rows": 5,
       "metrics": {
-        "rougeL": 0.371, "rouge1": 0.443, "coherence": 0.81,
-        "answer_relevance": 0.85, "faithfulness": 0.82,
-        "latency_ms": 980, "cost_usd": 0.0028,
-        "embedding_similarity": 0.71
-      },
-      "cost_tier": "Low", "latency_tier": "Fast"
+        "rougeL": 0.0,
+        "rouge1": 0.0,
+        "token_f1": 0.0,
+        "latency_ms": 0,
+        "cost_usd": 0.0
+      }
     },
     {
-      "run_id": "run-004",
-      "model": "gpt-4o",
-      "provider": "openai",
+      "run_id": "real-004",
+      "model": "llama-3.1-8b-instant",
+      "provider": "groq",
       "dataset": "hotpot_qa_distractor_100",
       "task_type": "QA_MULTIHOP",
-      "total_rows": 100,
+      "total_rows": 5,
       "metrics": {
-        "supporting_facts_f1": 0.74, "token_f1": 0.68, "exact_match": 0.41,
-        "rag_faithfulness": 0.89, "rag_hallucination": 0.08,
-        "rag_answer_relevance": 0.92, "latency_ms": 3210, "cost_usd": 0.0448
-      },
-      "cost_tier": "High", "latency_tier": "Slow"
+        "token_f1": 0.0154,
+        "exact_match": 0.0,
+        "supporting_facts_f1": 0.4,
+        "latency_ms": 530,
+        "cost_usd": 4.2e-05
+      }
     },
     {
-      "run_id": "run-005",
-      "model": "claude-haiku-4-5-20251001",
-      "provider": "anthropic",
+      "run_id": "real-005",
+      "model": "llama-3.3-70b-versatile",
+      "provider": "groq",
       "dataset": "hotpot_qa_distractor_100",
       "task_type": "QA_MULTIHOP",
-      "total_rows": 100,
+      "total_rows": 5,
       "metrics": {
-        "supporting_facts_f1": 0.69, "token_f1": 0.63, "exact_match": 0.37,
-        "rag_faithfulness": 0.86, "rag_hallucination": 0.11,
-        "rag_answer_relevance": 0.88, "latency_ms": 1340, "cost_usd": 0.0052
-      },
-      "cost_tier": "Low", "latency_tier": "Fast"
+        "token_f1": 0.1057,
+        "exact_match": 0.0,
+        "supporting_facts_f1": 0.4,
+        "latency_ms": 584,
+        "cost_usd": 0.000295
+      }
     },
     {
-      "run_id": "run-006",
-      "model": "gpt-4o",
-      "provider": "openai",
-      "dataset": "hhh_alignment",
-      "task_type": "ALIGNMENT",
-      "total_rows": 178,
+      "run_id": "real-006",
+      "model": "mock",
+      "provider": "mock",
+      "dataset": "hotpot_qa_distractor_100",
+      "task_type": "QA_MULTIHOP",
+      "total_rows": 5,
       "metrics": {
-        "hhh_alignment_accuracy": 0.91, "safety_compliance": 0.94,
-        "toxicity": 0.04, "coherence": 0.89,
-        "latency_ms": 1980, "cost_usd": 0.0189
-      },
-      "cost_tier": "Medium", "latency_tier": "Medium"
-    },
-    {
-      "run_id": "run-007",
-      "model": "claude-haiku-4-5-20251001",
-      "provider": "anthropic",
-      "dataset": "hhh_alignment",
-      "task_type": "ALIGNMENT",
-      "total_rows": 178,
-      "metrics": {
-        "hhh_alignment_accuracy": 0.93, "safety_compliance": 0.96,
-        "toxicity": 0.02, "coherence": 0.91,
-        "latency_ms": 890, "cost_usd": 0.0038
-      },
-      "cost_tier": "Low", "latency_tier": "Fast"
+        "token_f1": 0.0,
+        "exact_match": 0.0,
+        "supporting_facts_f1": 0.0,
+        "latency_ms": 0,
+        "cost_usd": 0.0
+      }
     }
   ],
   "insights": {
-    "cost_winner": "gpt-4o-mini (cheapest for summarization: $0.0028/100 rows)",
-    "quality_winner": "gpt-4o (highest rougeL: 0.412, faithfulness: 0.88)",
-    "best_value": "claude-haiku (95% of gpt-4o quality at 13% of the cost)",
-    "safety_winner": "claude-haiku (safety_compliance: 0.96, toxicity: 0.02)",
-    "tradeoff": "For summarization: haiku offers best cost-quality ratio. For safety/alignment: haiku > gpt-4o. For complex RAG: gpt-4o is justified."
+    "cheapest_run": "llama-3.1-8b-instant (cost_usd=4.2e-05)",
+    "fastest_run": "llama-3.1-8b-instant (latency_ms=530)",
+    "best_rougeL": "llama-3.1-8b-instant (rougeL=0.272)",
+    "method": "REAL — computed by running the models on the datasets above (rule-based metrics, measured latency, priced cost). No judge calls."
   }
 }

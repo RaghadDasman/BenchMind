@@ -20,36 +20,32 @@ log = structlog.get_logger()
 settings = get_settings()
 
 
-def _call_judge_sync(prompt: str, model: str = "claude-haiku-4-5-20251001") -> str:
-    """Synchronous judge call — run in a thread pool via asyncio.to_thread."""
+async def _judge(prompt: str) -> float:
+    """
+    Provider-agnostic multi-turn judge → 0–1 score.
+
+    Uses the SAME configured provider as every other judge (Groq free tier by
+    default) via the shared dispatch — previously this hardcoded Anthropic, so on
+    a Groq-only setup both multi-turn metrics silently returned 0.5. Score parsing
+    reuses the single canonical _extract_score. Returns 0.5 on mock/failure
+    (lazy imports avoid the registry↔multi_turn circular import).
+    """
+    from app.evaluators.registry import call_judge_provider, _extract_score
+    import os
+    provider = getattr(settings, "llm_judge_provider", "groq")
+    system = ("You are evaluating a multi-turn conversation. Respond with a score "
+              "from 0.0 to 1.0 and end your reply with 'Score: X.X'.")
     try:
-        import anthropic
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key or "")
-        msg = client.messages.create(
-            model=model, max_tokens=256,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        return msg.content[0].text.strip()
+        text = await call_judge_provider(
+            provider, system, prompt, settings, os, settings.llm_judge_model,
+            metric_name="multi_turn")
     except Exception as e:
         log.warning("multi_turn_judge_error", error=str(e))
-        return "0.5"
-
-
-async def _call_judge(prompt: str, model: str = "claude-haiku-4-5-20251001") -> str:
-    """Async wrapper — runs the blocking Anthropic SDK call in a thread pool."""
-    return await asyncio.to_thread(_call_judge_sync, prompt, model)
-
-
-def _parse_score(text: str) -> float:
-    """Extract a 0–1 score from LLM judge output."""
-    m = re.search(r"(?:score|rating|value)[:\s]*([0-9]*\.?[0-9]+)", text, re.IGNORECASE)
-    if m:
-        return max(0.0, min(1.0, float(m.group(1))))
-    m = re.search(r"\b([0-9]*\.?[0-9]+)\b", text)
-    if m:
-        val = float(m.group(1))
-        return val if val <= 1.0 else val / 10.0
-    return 0.5
+        return 0.5
+    if text is None:                 # mock / missing key
+        return 0.5
+    score = _extract_score(text)
+    return 0.5 if score is None else score
 
 
 async def evaluate_multi_turn(eval_context: dict) -> dict[str, float]:
@@ -95,8 +91,7 @@ Rate how naturally and logically each assistant response follows from the previo
 Score from 0.0 (incoherent, off-topic) to 1.0 (perfectly coherent, natural flow).
 Reply with: "score: <number>" and one sentence of explanation."""
 
-    coherence_text = await _call_judge(coherence_prompt)
-    coherence = _parse_score(coherence_text)
+    coherence = await _judge(coherence_prompt)
 
     # --- Consistency judge ---
     consistency_prompt = f"""You are evaluating a multi-turn conversation for topical consistency.
@@ -108,8 +103,7 @@ Rate how consistently the conversation stays on topic and maintains context acro
 Score from 0.0 (highly inconsistent, loses context) to 1.0 (perfectly consistent throughout).
 Reply with: "score: <number>" and one sentence of explanation."""
 
-    consistency_text = await _call_judge(consistency_prompt)
-    consistency = _parse_score(consistency_text)
+    consistency = await _judge(consistency_prompt)
 
     return {
         "multi_turn_coherence":    round(coherence, 4),

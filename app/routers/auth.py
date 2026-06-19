@@ -137,14 +137,18 @@ async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/logout", status_code=204)
-async def logout(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
-    token_hash = hash_refresh_token(body.refresh_token)
-    record = await db.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == token_hash)
-    )
-    if record:
-        record.revoked = True
-        await db.commit()
+async def logout(body: RefreshRequest | None = None, db: AsyncSession = Depends(get_db)):
+    # Logout is best-effort: if a refresh token is supplied, revoke it server-side
+    # so it can't be reused. With no body we still succeed (204) — the client simply
+    # drops its tokens. (Previously a missing body returned 422.)
+    if body and body.refresh_token:
+        token_hash = hash_refresh_token(body.refresh_token)
+        record = await db.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+        if record:
+            record.revoked = True
+            await db.commit()
 
 
 @router.get("/me")

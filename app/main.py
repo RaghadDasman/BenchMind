@@ -20,6 +20,8 @@ from app.routers.exports import router as exports_router
 from app.routers.ws import router as ws_router
 from app.routers.reports import router as reports_router, comparison_router
 from app.routers.rag import collections_router, rag_router
+from app.routers.calibration import router as calibration_router
+from app.routers.usage import router as usage_router
 
 settings = get_settings()
 log = structlog.get_logger()
@@ -47,7 +49,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # ── CORS ──────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if settings.debug else ["https://app.benchmind.io"],
+    allow_origins=["*"] if settings.debug else settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -74,6 +76,8 @@ app.include_router(comparison_router, prefix=prefix)
 app.include_router(experiments_router, prefix=prefix)
 app.include_router(collections_router, prefix=prefix)
 app.include_router(rag_router, prefix=prefix)
+app.include_router(calibration_router, prefix=prefix)
+app.include_router(usage_router, prefix=prefix)
 
 
 @app.get(f"{prefix}/docs", include_in_schema=False)
@@ -95,6 +99,22 @@ async def redoc_ui() -> HTMLResponse:
         title=f"{settings.app_name} — ReDoc",
         redoc_js_url="https://cdn.jsdelivr.net/npm/redoc@latest/bundles/redoc.standalone.js",
     )
+
+
+@app.get("/dashboard", include_in_schema=False)
+async def dashboard():
+    """Minimal dashboard frontend (PRD §11 optional frontend)."""
+    from fastapi.responses import FileResponse, JSONResponse
+    from pathlib import Path as _Path
+    index = _Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+    if not index.exists():
+        # Never 500 on a missing file — tell the caller how to add a frontend.
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "No frontend installed. Add backend/frontend/index.html "
+                               "or point this route at your built frontend."},
+        )
+    return FileResponse(index)
 
 
 @app.get(f"{prefix}/health")

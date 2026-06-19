@@ -1,0 +1,9 @@
+{
+  "metrics": {
+    "classification_accuracy": 0.40,
+    "exact_match": 0.40
+  },
+  "max_cost_usd": 0.50,
+  "max_mean_latency_ms": 4000,
+  "max_error_rate": 0.05
+}

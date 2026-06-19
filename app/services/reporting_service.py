@@ -68,6 +68,26 @@ class RunReport:
         agg.index   = [c.replace("metric_", "") for c in agg.index]
         return agg.round(4)
 
+    # ── Classification macro-F1 (PRD §8.3) ────────────────────────────
+    def classification_f1(self) -> dict | None:
+        """
+        Macro-averaged F1 for classification runs. Computed from the per-row
+        prediction (output) vs gold (expected_output) labels. Returns None when
+        the run did not evaluate classification_accuracy.
+        """
+        if "metric_classification_accuracy" not in self.results.columns:
+            return None
+        import app.evaluators.registry  # noqa: F401 — load base classes first (avoids circular import)
+        from app.evaluators.classification import compute_macro_f1
+        pairs = [
+            (str(r.get("output") or ""), str(r.get("expected_output") or ""))
+            for _, r in self.results.iterrows()
+            if r.get("expected_output")
+        ]
+        if not pairs:
+            return None
+        return compute_macro_f1(pairs)
+
     def summary_row(self) -> pd.Series:
         """One-row summary for model comparison tables."""
         agg = self.aggregate_metrics()
@@ -79,6 +99,9 @@ class RunReport:
         if not agg.empty:
             for metric in agg.index:
                 row[metric] = agg.loc[metric, "mean"]
+        f1 = self.classification_f1()
+        if f1 is not None:
+            row["classification_macro_f1"] = f1["macro_f1"]
         return pd.Series(row)
 
     def save_csv(self, path: str | Path) -> Path:

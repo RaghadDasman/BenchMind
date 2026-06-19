@@ -35,13 +35,18 @@ class LatencyEvaluator(BaseEvaluator):
     latency_ms is injected into context by the evaluation pipeline.
     Score = 1.0 means instantaneous; 0.0 means >= CEILING_MS.
     """
-    metric_name = "latency_ms"
+    # 0–1 quality score (1.0 = fast). The RAW milliseconds live in
+    # analytics.mean_latency_ms / the evaluation_results.latency_ms column — this
+    # is the normalized SCORE, named accordingly so reports don't show "0.87 ms".
+    metric_name = "latency_score"
     CEILING_MS  = 10_000   # 10 seconds = score 0.0
 
     async def evaluate(self, prediction, reference, context):
+        from app.config import get_settings
+        ceiling = float(getattr(get_settings(), "latency_ceiling_ms", self.CEILING_MS))
         latency = context.get("latency_ms") or context.get("_latency_ms", 0)
         latency = float(latency)
-        score   = max(0.0, 1.0 - (latency / self.CEILING_MS))
+        score   = max(0.0, 1.0 - (latency / ceiling))
         score   = round(score, 4)
         reasoning = (
             f"{latency:.0f}ms — "
@@ -56,13 +61,18 @@ class CostEvaluator(BaseEvaluator):
     cost_usd is injected into context by the evaluation pipeline.
     Score = 1.0 means free / negligible; 0.0 means >= $0.10 per call.
     """
-    metric_name  = "cost_usd"
+    # 0–1 quality score (1.0 = cheap). The RAW dollars live in
+    # analytics.total_cost_usd / evaluation_results.cost_usd — this is the
+    # normalized SCORE, named so reports don't show "0.99 USD".
+    metric_name  = "cost_efficiency"
     CEILING_USD  = 0.10    # $0.10 per call = score 0.0
 
     async def evaluate(self, prediction, reference, context):
+        from app.config import get_settings
+        ceiling = float(getattr(get_settings(), "cost_ceiling_usd", self.CEILING_USD))
         cost  = context.get("cost_usd") or context.get("_cost_usd", 0.0)
         cost  = float(cost)
-        score = max(0.0, 1.0 - (cost / self.CEILING_USD))
+        score = max(0.0, 1.0 - (cost / ceiling))
         score = round(score, 4)
         reasoning = f"${cost:.6f} per call"
         return score, reasoning, {"cost_usd": cost, "ceiling_usd": self.CEILING_USD}
@@ -81,7 +91,7 @@ class TokenEfficiencyEvaluator(BaseEvaluator):
         out = float(context.get("output_tokens", context.get("_output_tokens", 0)))
         total = inp + out
         if total == 0:
-            return 0.0, "no token data", {}
+            return None, "not evaluable (no token data)", {}
         score = round(out / total, 4)
         return score, f"{int(out)}/{int(total)} output/total tokens", {
             "input_tokens":  int(inp),

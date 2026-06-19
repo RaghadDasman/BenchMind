@@ -43,14 +43,14 @@ class EvalTask(Task):
     name="run_evaluation_pipeline",
     max_retries=0,
 )
-def run_evaluation_pipeline(self: EvalTask, run_id: str) -> dict:
+def run_evaluation_pipeline(self: EvalTask, run_id: str, workspace_id: str | None = None) -> dict:
     loop = self.get_loop()
-    return loop.run_until_complete(_run_pipeline(run_id))
+    return loop.run_until_complete(_run_pipeline(run_id, workspace_id))
 
 
-async def _run_pipeline(run_id: str) -> dict:
+async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-    from sqlalchemy import select
+    from sqlalchemy import select, text as _text
     from app.models import (
         EvaluationRun, EvaluationResult, MetricScore,
         DataRow, PromptTemplate, ModelConfiguration,
@@ -64,21 +64,59 @@ async def _run_pipeline(run_id: str) -> dict:
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     Session = async_sessionmaker(engine, expire_on_commit=False)
 
+    async def _set_workspace(session) -> None:
+        """Set the RLS workspace context for this worker session so FORCE'd
+        row-level security lets the worker read/write this run's tenant rows.
+        No-op if workspace_id wasn't passed (pre-RLS-FORCE compatibility)."""
+        if workspace_id:
+            await session.execute(
+                _text("SELECT set_config('app.workspace_id', :w, false)"),
+                {"w": str(workspace_id)},
+            )
+
     _VAR_PATTERN = re.compile(r"\{\{(\w+)\}\}")
 
-    def compile_prompt(template: str, row_input: str) -> str:
-        return template.replace("{{input}}", row_input)
+    def compile_prompt(template: str, row) -> str:
+        """Substitute {{input}}, {{expected_output}} and any {{metadata_key}};
+        unknown variables are left literal (so a typo is visible, not silently
+        blanked)."""
+        md = row.metadata_ or {}
+
+        def _sub(m):
+            key = m.group(1)
+            if key == "input":
+                return row.input or ""
+            if key == "expected_output":
+                return row.expected_output or ""
+            val = md.get(key)
+            return str(val) if val is not None else m.group(0)
+
+        return _VAR_PATTERN.sub(_sub, template)
 
     try:
         async with Session() as db:
-            run = await db.get(EvaluationRun, run_id)
-            if not run:
-                log.error("run_not_found", run_id=run_id)
-                return {"status": "error", "message": "Run not found"}
-
-            run.status = RunStatus.processing
-            run.started_at = datetime.now(timezone.utc)
+            await _set_workspace(db)   # RLS context before any tenant-table access
+            # ── Atomic single-flight claim (makes duplicate Celery workers safe) ──
+            # Only the worker that flips pending→processing proceeds; a second
+            # worker that received the same task (acks_late redelivery, or two
+            # workers on the queue) claims nothing and exits — no double-processing,
+            # no run stuck because two workers fought over it.
+            claim = await db.execute(
+                update(EvaluationRun)
+                .where(EvaluationRun.id == run_id, EvaluationRun.status == RunStatus.pending)
+                .values(status=RunStatus.processing, started_at=datetime.now(timezone.utc))
+                .returning(EvaluationRun.id)
+            )
             await db.commit()
+            if claim.first() is None:
+                existing = await db.get(EvaluationRun, run_id)
+                if existing is None:
+                    log.error("run_not_found", run_id=run_id)
+                    return {"status": "error", "message": "Run not found"}
+                log.info("run_already_claimed", run_id=run_id, status=existing.status.value)
+                return {"status": "skipped", "reason": f"already {existing.status.value}"}
+
+            run = await db.get(EvaluationRun, run_id)
 
             try:
                 prompt_tmpl = await db.get(PromptTemplate, run.prompt_template_id)
@@ -92,6 +130,8 @@ async def _run_pipeline(run_id: str) -> dict:
                     "provider":         model_cfg.provider.value    if model_cfg   else None,
                     "extra_params":     model_cfg.extra_params or {},
                     "base_url":         model_cfg.base_url           if model_cfg   else None,
+                    "seed":             getattr(model_cfg, "seed", None),
+                    "model_config_version": getattr(model_cfg, "version", None),
                     "rag_enabled":      getattr(model_cfg, "rag_enabled", False),
                     "rag_top_k":        getattr(model_cfg, "rag_top_k", 3),
                     "prompt_template":  prompt_tmpl.content          if prompt_tmpl else None,
@@ -109,6 +149,14 @@ async def _run_pipeline(run_id: str) -> dict:
                 rows = (await db.scalars(q)).all()
 
                 llm_service = LangChainService(model_cfg)
+                # record the honest reproducibility guarantee (seed vs temperature_0 vs none)
+                try:
+                    llm_service._get_llm()  # builds the model + computes the repro plan
+                    if getattr(llm_service, "repro", None):
+                        run.run_config = {**(run.run_config or {}), "reproducibility": llm_service.repro}
+                        await db.commit()
+                except Exception as _repro_exc:
+                    log.warning("repro_snapshot_failed", error=str(_repro_exc))
                 rag_enabled = getattr(model_cfg, "rag_enabled", False)
                 rag_service = (
                     RAGService(
@@ -118,13 +166,15 @@ async def _run_pipeline(run_id: str) -> dict:
                     if rag_enabled else None
                 )
                 evaluators = get_evaluators(eval_tmpl.metric_configs)
+                pricing_map = await _load_pricing(db)  # DB pricing layered over static + local rates
                 semaphore = asyncio.Semaphore(settings.evaluation_max_concurrency)
 
                 async def process_row(row: DataRow) -> None:
                     async with semaphore:
                         # Each row uses its own session to avoid concurrent flush conflicts
                         async with Session() as row_db:
-                            compiled = compile_prompt(prompt_tmpl.content, row.input)
+                            await _set_workspace(row_db)   # RLS context for this session
+                            compiled = compile_prompt(prompt_tmpl.content, row)
                             t0 = time.monotonic()
 
                             if rag_enabled and rag_service is not None:
@@ -145,6 +195,7 @@ async def _run_pipeline(run_id: str) -> dict:
                                 model_cfg.model_name,
                                 llm_response.get("input_tokens", 0),
                                 llm_response.get("output_tokens", 0),
+                                pricing_map,
                             )
 
                             result = EvaluationResult(
@@ -260,25 +311,40 @@ async def _run_pipeline(run_id: str) -> dict:
         await engine.dispose()
 
 
-def _compute_cost(provider: str, model_name: str, input_tokens: int, output_tokens: int) -> float:
+def _compute_cost(provider: str, model_name: str, input_tokens: int, output_tokens: int,
+                  pricing: dict | None = None) -> float:
     """
-    Look up pricing from the in-process cache. Falls back to zero if no pricing
-    record exists — cost tracking will flag the gap rather than silently wrong.
+    USD cost for one call. Pricing precedence: DB `model_pricing_configs`
+    (passed as `pricing`) → static table (incl. local/self-hosted reference
+    rates) → 0.0. Unknown models are logged so the gap is visible, not silent.
     """
-    PRICING: dict[tuple[str, str], tuple[float, float]] = {
-        ("openai", "gpt-4o"):                  (0.005, 0.015),
-        ("openai", "gpt-4o-mini"):             (0.00015, 0.0006),
-        ("anthropic", "claude-sonnet-4-6"):    (0.003, 0.015),
-        ("anthropic", "claude-opus-4-6"):      (0.015, 0.075),
-        ("anthropic", "claude-haiku-4-5-20251001"): (0.00025, 0.00125),
-    }
-    key = (provider, model_name)
-    if key not in PRICING:
+    from app.services.cost import compute_cost, lookup_rate
+    if lookup_rate(provider, model_name, pricing) is None:
         log.warning(
             "cost_model_unknown",
             provider=provider,
             model_name=model_name,
-            hint="Add this model to the PRICING table in tasks.py to track costs accurately",
+            hint="Add a model_pricing_configs row (or entry in services/cost.py) to track this model",
         )
-    input_rate, output_rate = PRICING.get(key, (0.0, 0.0))
-    return (input_tokens / 1000 * input_rate) + (output_tokens / 1000 * output_rate)
+    return compute_cost(provider, model_name, input_tokens, output_tokens, pricing)
+
+
+async def _load_pricing(db) -> dict:
+    """Build a {(provider, model): (in_rate, out_rate)} map from the DB pricing
+    table, layered over the static defaults so DB rows override and local models
+    still get reference rates."""
+    from datetime import date
+    from sqlalchemy import select as _select
+    from app.models import ModelPricingConfig
+    from app.services.cost import STATIC_PRICING
+
+    pricing = dict(STATIC_PRICING)
+    today = date.today()
+    rows = (await db.scalars(_select(ModelPricingConfig))).all()
+    for r in rows:
+        if r.valid_from and r.valid_from > today:
+            continue
+        if r.valid_to and r.valid_to < today:
+            continue
+        pricing[(r.provider, r.model_name)] = (float(r.input_cost_per_1k), float(r.output_cost_per_1k))
+    return pricing

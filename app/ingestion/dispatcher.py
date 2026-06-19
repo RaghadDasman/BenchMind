@@ -142,19 +142,29 @@ async def dispatch_import(
     subset: str | None,
     split: str,
     max_rows: int | None,
+    workspace_id: str | None = None,
 ) -> None:
     """
     Background task: loads the HuggingFace dataset, transforms each row,
     bulk-inserts into data_rows, and updates dataset.row_count.
+
+    Sets the RLS workspace context (workspace_id) so writes succeed under FORCEd
+    row-level security; no-op if not provided (pre-RLS-FORCE compatibility).
     """
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from sqlalchemy import text as _text
     from app.models import Dataset, DataRow
     from app.config import get_settings
 
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     Session = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _set_ws(session):
+        if workspace_id:
+            await session.execute(
+                _text("SELECT set_config('app.workspace_id', :w, false)"), {"w": str(workspace_id)})
 
     transformer = _TRANSFORMERS.get(task_type)
     if not transformer:
@@ -176,6 +186,7 @@ async def dispatch_import(
         imported = 0
 
         async with Session() as db:
+            await _set_ws(db)
             for batch_start in range(0, total, BATCH_SIZE):
                 batch = hf_ds.select(range(batch_start, min(batch_start + BATCH_SIZE, total)))
                 rows_to_insert = []
@@ -216,6 +227,7 @@ async def dispatch_import(
         engine2 = create_async_engine(settings.database_url)
         S2 = async_sessionmaker(engine2, expire_on_commit=False)
         async with S2() as db:
+            await _set_ws(db)
             ds = await db.get(Dataset, dataset_id)
             if ds:
                 ds.import_error = str(exc)[:500]

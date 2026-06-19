@@ -31,6 +31,42 @@ async def create_model_config(body: ModelConfigCreate, db: AsyncSession = Depend
     return cfg
 
 
+@router.post("/{config_id}/versions", response_model=ModelConfigResponse, status_code=201,
+             dependencies=[Depends(require_member_or_above)])
+async def create_model_config_version(
+    config_id: uuid.UUID,
+    body: ModelConfigCreate,
+    db: AsyncSession = Depends(get_db_with_rls),
+    token=Depends(require_member_or_above),
+):
+    """PRD §9 — immutable model-config versioning (mirrors prompt versioning)."""
+    parent = await db.get(ModelConfiguration, config_id)
+    if not parent:
+        raise NotFoundError("Model configuration not found")
+
+    max_version = await db.scalar(
+        select(func.max(ModelConfiguration.version)).where(
+            ModelConfiguration.workspace_id == parent.workspace_id,
+            ModelConfiguration.name == parent.name,
+        )
+    ) or 0
+
+    # strip any keys we set explicitly to avoid a duplicate-kwarg TypeError
+    data = body.model_dump()
+    for k in ("workspace_id", "parent_id", "version"):
+        data.pop(k, None)
+    new_version = ModelConfiguration(
+        workspace_id=parent.workspace_id,
+        parent_id=config_id,
+        version=max_version + 1,
+        **data,
+    )
+    db.add(new_version)
+    await db.commit()
+    await db.refresh(new_version)
+    return new_version
+
+
 @router.get("/", response_model=Page[ModelConfigResponse], dependencies=[Depends(require_any_role)])
 async def list_model_configs(page: int = 1, page_size: int = 20,
                               db: AsyncSession = Depends(get_db_with_rls),

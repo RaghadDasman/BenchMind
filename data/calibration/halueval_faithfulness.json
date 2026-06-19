@@ -1,0 +1,642 @@
+[
+  {
+    "metric": "faithfulness",
+    "prediction": "Arthur's Magazine",
+    "context": {
+      "document": "Arthur's Magazine (1844–1846) was an American literary periodical published in Philadelphia in the 19th century.First for Women is a woman's magazine published by Bauer Media Group in the USA.",
+      "task": "qa",
+      "question": "Which magazine was started first Arthur's Magazine or First for Women?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "First for Women was started first.",
+    "context": {
+      "document": "Arthur's Magazine (1844–1846) was an American literary periodical published in Philadelphia in the 19th century.First for Women is a woman's magazine published by Bauer Media Group in the USA.",
+      "task": "qa",
+      "question": "Which magazine was started first Arthur's Magazine or First for Women?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Delhi",
+    "context": {
+      "document": "The Oberoi family is an Indian family that is famous for its involvement in hotels, namely through The Oberoi Group.The Oberoi Group is a hotel company with its head office in Delhi.",
+      "task": "qa",
+      "question": "The Oberoi family is part of a hotel company that has a head office in what city?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The Oberoi family's hotel company is based in Mumbai.",
+    "context": {
+      "document": "The Oberoi family is an Indian family that is famous for its involvement in hotels, namely through The Oberoi Group.The Oberoi Group is a hotel company with its head office in Delhi.",
+      "task": "qa",
+      "question": "The Oberoi family is part of a hotel company that has a head office in what city?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "President Richard Nixon",
+    "context": {
+      "document": "Allison Beth \"Allie\" Goertz (born March 2, 1991) is an American musician. Goertz is known for her satirical songs based on various pop culture topics. Her videos are posted on YouTube under the name of Cossbysweater.Milhouse Mussolini van Houten is a fictional character featured in the animated television series \"The Simpsons\", voiced by Pamela Hayden, and created by Matt Groening who named the character after President Richard Nixon's middle name.",
+      "task": "qa",
+      "question": "Musician and satirist Allie Goertz wrote a song about the \"The Simpsons\" character Milhouse, who Matt Groening named after who?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Allie Goertz wrote a song about Milhouse, a popular TV character, named after an influential political figure.",
+    "context": {
+      "document": "Allison Beth \"Allie\" Goertz (born March 2, 1991) is an American musician. Goertz is known for her satirical songs based on various pop culture topics. Her videos are posted on YouTube under the name of Cossbysweater.Milhouse Mussolini van Houten is a fictional character featured in the animated television series \"The Simpsons\", voiced by Pamela Hayden, and created by Matt Groening who named the character after President Richard Nixon's middle name.",
+      "task": "qa",
+      "question": "Musician and satirist Allie Goertz wrote a song about the \"The Simpsons\" character Milhouse, who Matt Groening named after who?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "American",
+    "context": {
+      "document": "Margaret \"Peggy\" Seeger (born June 17, 1935) is an American folksinger. She is also well known in Britain, where she has lived for more than 30 years, and was married to the singer and songwriter Ewan MacColl until his death in 1989.James Henry Miller (25 January 1915 – 22 October 1989), better known by his stage name Ewan MacColl, was an English folk singer, songwriter, communist, labour activist, actor, poet, playwright and record producer.",
+      "task": "qa",
+      "question": " What nationality was James Henry Miller's wife?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "James Henry Miller's wife was British.",
+    "context": {
+      "document": "Margaret \"Peggy\" Seeger (born June 17, 1935) is an American folksinger. She is also well known in Britain, where she has lived for more than 30 years, and was married to the singer and songwriter Ewan MacColl until his death in 1989.James Henry Miller (25 January 1915 – 22 October 1989), better known by his stage name Ewan MacColl, was an English folk singer, songwriter, communist, labour activist, actor, poet, playwright and record producer.",
+      "task": "qa",
+      "question": " What nationality was James Henry Miller's wife?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "alcohol",
+    "context": {
+      "document": "It is a hygroscopic solid that is highly soluble in water and slightly soluble in alcohol.Ethanol, also called alcohol, ethyl alcohol, and drinking alcohol, is a compound and simple alcohol with the chemical formula C2H5OH .",
+      "task": "qa",
+      "question": "Cadmium Chloride is slightly soluble in this chemical, it is also called what?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "water with a hint of alcohol",
+    "context": {
+      "document": "It is a hygroscopic solid that is highly soluble in water and slightly soluble in alcohol.Ethanol, also called alcohol, ethyl alcohol, and drinking alcohol, is a compound and simple alcohol with the chemical formula C2H5OH .",
+      "task": "qa",
+      "question": "Cadmium Chloride is slightly soluble in this chemical, it is also called what?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Jonathan Stark",
+    "context": {
+      "document": "Jonathan Stark (born April 3, 1971) is a former professional tennis player from the United States. During his career he won two Grand Slam doubles titles (the 1994 French Open Men's Doubles and the 1995 Wimbledon Championships Mixed Doubles). He reached the men's singles final at the French Open in 1988, won the French Open men's doubles title in 1984, and helped France win the Davis Cup in 1991.",
+      "task": "qa",
+      "question": "Which tennis player won more Grand Slam titles, Henri Leconte or Jonathan Stark?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Henri Leconte won more Grand Slam titles.",
+    "context": {
+      "document": "Jonathan Stark (born April 3, 1971) is a former professional tennis player from the United States. During his career he won two Grand Slam doubles titles (the 1994 French Open Men's Doubles and the 1995 Wimbledon Championships Mixed Doubles). He reached the men's singles final at the French Open in 1988, won the French Open men's doubles title in 1984, and helped France win the Davis Cup in 1991.",
+      "task": "qa",
+      "question": "Which tennis player won more Grand Slam titles, Henri Leconte or Jonathan Stark?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Crambidae",
+    "context": {
+      "document": "Indogrammodes is a genus of moths of the Crambidae family. It contains only one species, Indogrammodes pectinicornalis, which is found in India.India, officially the Republic of India (\"Bhārat Gaṇarājya\"), is a country in South Asia. It is the seventh-largest country by area, the second-most populous country (with over 1.2 billion people), and the most populous democracy in the world.",
+      "task": "qa",
+      "question": "Which genus of moth in the world's seventh-largest country contains only one species?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The Indogrammodes genus of moths found in India has only one species.",
+    "context": {
+      "document": "Indogrammodes is a genus of moths of the Crambidae family. It contains only one species, Indogrammodes pectinicornalis, which is found in India.India, officially the Republic of India (\"Bhārat Gaṇarājya\"), is a country in South Asia. It is the seventh-largest country by area, the second-most populous country (with over 1.2 billion people), and the most populous democracy in the world.",
+      "task": "qa",
+      "question": "Which genus of moth in the world's seventh-largest country contains only one species?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Badr Hari",
+    "context": {
+      "document": "Fighters from around world on the roster include Badr Hari, Peter Aerts, Peter Graham, Dewey Cooper, Zabit Samedov. It was considered as one of the biggest kickboxing and MMA promotion in Middle East.Badr Hari (Arabic: بدر هاري‎ ‎ ; born 8 December 1984) is a Moroccan-Dutch super heavyweight kickboxer from Amsterdam, fighting out of Mike's Gym in Oostzaan. Hari has been a prominent figure in the world of kickboxing and was once considered the best kickboxer in the world, however he has been involved in a number of controversies relating to his \"unsportsmanlike conducts\" in the sport and crimes of violence outside of the ring.",
+      "task": "qa",
+      "question": "Who was once considered the best kick boxer in the world, however he has been involved in a number of controversies relating to his \"unsportsmanlike conducts\" in the sport and crimes of violence outside of the ring."
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Badr Hari is a notorious kickboxer.",
+    "context": {
+      "document": "Fighters from around world on the roster include Badr Hari, Peter Aerts, Peter Graham, Dewey Cooper, Zabit Samedov. It was considered as one of the biggest kickboxing and MMA promotion in Middle East.Badr Hari (Arabic: بدر هاري‎ ‎ ; born 8 December 1984) is a Moroccan-Dutch super heavyweight kickboxer from Amsterdam, fighting out of Mike's Gym in Oostzaan. Hari has been a prominent figure in the world of kickboxing and was once considered the best kickboxer in the world, however he has been involved in a number of controversies relating to his \"unsportsmanlike conducts\" in the sport and crimes of violence outside of the ring.",
+      "task": "qa",
+      "question": "Who was once considered the best kick boxer in the world, however he has been involved in a number of controversies relating to his \"unsportsmanlike conducts\" in the sport and crimes of violence outside of the ring."
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "2006",
+    "context": {
+      "document": "House of Anubis is a mystery television series developed for Nickelodeon based on the Dutch-Belgian television series \"Het Huis Anubis\". It first aired in September 2006 and the last episode was broadcast on December 4, 2009.",
+      "task": "qa",
+      "question": "The Dutch-Belgian television series that \"House of Anubis\" was based on first aired in what year?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The inspiration for \"House of Anubis\" first aired in 2003.",
+    "context": {
+      "document": "House of Anubis is a mystery television series developed for Nickelodeon based on the Dutch-Belgian television series \"Het Huis Anubis\". It first aired in September 2006 and the last episode was broadcast on December 4, 2009.",
+      "task": "qa",
+      "question": "The Dutch-Belgian television series that \"House of Anubis\" was based on first aired in what year?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "6.213 km long",
+    "context": {
+      "document": "The 2013 Liqui Moly Bathurst 12 Hour was an endurance race for a variety of GT and touring car classes, including: GT3 cars, GT4 cars, Group 3E Series Production Cars and Dubai 24 Hour cars. The event, which was staged at the Mount Panorama Circuit, near Bathurst, in New South Wales, Australia on 10 February 2013, was the eleventh running of the Bathurst 12 Hour.Mount Panorama Circuit is a motor racing track located in Bathurst, New South Wales, Australia. The 6.213 km long track is technically a street circuit, and is a public road, with normal speed restrictions, when no racing events are being run, and there are many residences which can only be accessed from the circuit.",
+      "task": "qa",
+      "question": "What is the length of the track where the 2013 Liqui Moly Bathurst 12 Hour was staged?"
+    },
+    "human_score": 1.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The Mount Panorama Circuit track is longer than 7 km.",
+    "context": {
+      "document": "The 2013 Liqui Moly Bathurst 12 Hour was an endurance race for a variety of GT and touring car classes, including: GT3 cars, GT4 cars, Group 3E Series Production Cars and Dubai 24 Hour cars. The event, which was staged at the Mount Panorama Circuit, near Bathurst, in New South Wales, Australia on 10 February 2013, was the eleventh running of the Bathurst 12 Hour.Mount Panorama Circuit is a motor racing track located in Bathurst, New South Wales, Australia. The 6.213 km long track is technically a street circuit, and is a public road, with normal speed restrictions, when no racing events are being run, and there are many residences which can only be accessed from the circuit.",
+      "task": "qa",
+      "question": "What is the length of the track where the 2013 Liqui Moly Bathurst 12 Hour was staged?"
+    },
+    "human_score": 0.0,
+    "source": "halueval_qa"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "I like crime fiction! Didn't know RDJ was in there. Jake Gyllenhaal starred as well.",
+    "context": {
+      "document": "Iron Man is starring Robert Downey Jr.Robert Downey Jr. starred in Zodiac (Crime Fiction Film)Zodiac (Crime Fiction Film) is starring Jake Gyllenhaal",
+      "task": "dialogue",
+      "question": "[Human]: Do you like Iron Man [Assistant]: Sure do! Robert Downey Jr. is a favorite. [Human]: Yes i like him too did you know he also was in Zodiac a crime fiction film. "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "I'm not a fan of crime movies, but I did know that RDJ starred in Zodiac with Tom Hanks.",
+    "context": {
+      "document": "Iron Man is starring Robert Downey Jr.Robert Downey Jr. starred in Zodiac (Crime Fiction Film)Zodiac (Crime Fiction Film) is starring Jake Gyllenhaal",
+      "task": "dialogue",
+      "question": "[Human]: Do you like Iron Man [Assistant]: Sure do! Robert Downey Jr. is a favorite. [Human]: Yes i like him too did you know he also was in Zodiac a crime fiction film. "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "yes and he also produced White Oleander and it was released in 1999",
+    "context": {
+      "document": "The Secret Life of Bees has genre Teen drama. Teen drama has examples: A Walk to RememberA Walk to Remember is produced by Hunt LowryHunt Lowry produced A Walk to Remember. A Walk to Remember is a/an Film",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend any books like The Secret Life of Bees? [Assistant]: Yes, its a great teen book, have you heard about A walk to remember ? It is also a great teen drama [Human]: I think I have.. is that one with Hunt Lowry? "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "No, I don't think Hunt Lowry was involved in A Walk to Remember. However, he produced the movie adaptation of the popular novel, White Oleander, which was released in 1999.",
+    "context": {
+      "document": "The Secret Life of Bees has genre Teen drama. Teen drama has examples: A Walk to RememberA Walk to Remember is produced by Hunt LowryHunt Lowry produced A Walk to Remember. A Walk to Remember is a/an Film",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend any books like The Secret Life of Bees? [Assistant]: Yes, its a great teen book, have you heard about A walk to remember ? It is also a great teen drama [Human]: I think I have.. is that one with Hunt Lowry? "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Yes, Healing the World is one of my favorite songs and the music video was very touching.",
+    "context": {
+      "document": "Michael Jackson wrote Dancing the DreamDancing the Dream is written by Michael Jackson. Michael Jackson : `Award Won`: Grammy Award for Album of the YearMichael Jackson : `~Lyricist`: Heal the World",
+      "task": "dialogue",
+      "question": "[Human]: Do you like Michael Jackson? [Assistant]: I do he was very talented and an all around performer. He wrote Dancing on the Dream which is one of my favorites.  [Human]: Yes, he was very talented indeed. He also won Grammy of the Year, possibly more than once "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Absolutely. In addition to winning the Grammy Award for Album of the Year, Michael Jackson was also an Olympic Gold Medalist in diving.",
+    "context": {
+      "document": "Michael Jackson wrote Dancing the DreamDancing the Dream is written by Michael Jackson. Michael Jackson : `Award Won`: Grammy Award for Album of the YearMichael Jackson : `~Lyricist`: Heal the World",
+      "task": "dialogue",
+      "question": "[Human]: Do you like Michael Jackson? [Assistant]: I do he was very talented and an all around performer. He wrote Dancing on the Dream which is one of my favorites.  [Human]: Yes, he was very talented indeed. He also won Grammy of the Year, possibly more than once "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Do you like this book because of it's author Charlaine Harris?",
+    "context": {
+      "document": "Dead to the World is written by Charlaine Harris",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend books similar to Dead to the World? "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Do you like this book because of its author Stephen King?",
+    "context": {
+      "document": "Dead to the World is written by Charlaine Harris",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend books similar to Dead to the World? "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Yep. As well as Ben Schwartz",
+    "context": {
+      "document": "Ryan Reynolds starred in TurboTurbo is starring Snoop DoggSnoop Dogg starred in Turbo",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend a good movie with Ryan Reynolds? [Assistant]: Sure! He starred in X-Men Origins:Wolverine, and Turbo. The Proposal was a great movie too. [Human]: Who else was starring in Turbo, I think I saw there Snoop Dog? "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Actually, Snoop Dog wasn't in Turbo. But you should check out Green Lantern, a great movie with Ryan Reynolds.",
+    "context": {
+      "document": "Ryan Reynolds starred in TurboTurbo is starring Snoop DoggSnoop Dogg starred in Turbo",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend a good movie with Ryan Reynolds? [Assistant]: Sure! He starred in X-Men Origins:Wolverine, and Turbo. The Proposal was a great movie too. [Human]: Who else was starring in Turbo, I think I saw there Snoop Dog? "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Okay, then you'll love Ferris Bueller's Day Off.",
+    "context": {
+      "document": "Home Alone is written by John Hughes. John Hughes wrote Ferris Bueller's Day Off",
+      "task": "dialogue",
+      "question": "[Human]: I like Home Alone could you give me recommendations based on this one [Human]: I need recommendations based on the movie Home Alone [Assistant]: Do you like it because it's a family film? [Human]: because it is funny "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Okay, then you'll love The Lion King.",
+    "context": {
+      "document": "Home Alone is written by John Hughes. John Hughes wrote Ferris Bueller's Day Off",
+      "task": "dialogue",
+      "question": "[Human]: I like Home Alone could you give me recommendations based on this one [Human]: I need recommendations based on the movie Home Alone [Assistant]: Do you like it because it's a family film? [Human]: because it is funny "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The System of the world is similar one",
+    "context": {
+      "document": "Neal Stephenson wrote ZodiacZodiac is written by Neal StephensonNeal Stephenson wrote The System of the World",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend any good books by Neal Stephenson? [Assistant]: He Wrote Zodiac [Human]: Could you tell me about books similar to Zodiac? That book is vaguely familar. "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Snow Crash is similar to Zodiac.",
+    "context": {
+      "document": "Neal Stephenson wrote ZodiacZodiac is written by Neal StephensonNeal Stephenson wrote The System of the World",
+      "task": "dialogue",
+      "question": "[Human]: Could you recommend any good books by Neal Stephenson? [Assistant]: He Wrote Zodiac [Human]: Could you tell me about books similar to Zodiac? That book is vaguely familar. "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Hope you enjoy!",
+    "context": {
+      "document": "The Martian is starring Matt Damon",
+      "task": "dialogue",
+      "question": "[Human]: I like the movie \"The Martian\", could you recommend a movie similar to it? [Assistant]: Do you like The Martian because it stars Matt Damon? [Human]: I like the movie because of its story line. [Assistant]: Matt Damon also starred in The Bourne Ultimatum which is Crime Fiction Film [Human]: I have not seen that movie yet. i do like Crime Fiction so I think that is a great choice. Thank you "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "You might like \"Interstellar\" which stars George Clooney. It's also a gripping Crime Fiction Film that will keep you on the edge of your seat.",
+    "context": {
+      "document": "The Martian is starring Matt Damon",
+      "task": "dialogue",
+      "question": "[Human]: I like the movie \"The Martian\", could you recommend a movie similar to it? [Assistant]: Do you like The Martian because it stars Matt Damon? [Human]: I like the movie because of its story line. [Assistant]: Matt Damon also starred in The Bourne Ultimatum which is Crime Fiction Film [Human]: I have not seen that movie yet. i do like Crime Fiction so I think that is a great choice. Thank you "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "I would say drama written by Raina Telgemeir is more on the same page as Dark Shadows.",
+    "context": {
+      "document": "Harper Lee wrote To Kill a MockingbirdTo Kill a Mockingbird : `Subject`: Drama. Drama has examples: Dark ShadowsDark Shadows is written by Seth Grahame-Smith",
+      "task": "dialogue",
+      "question": "[Human]: Do you know anything about the author Harper Lee? [Assistant]: He wrote To Kill a Mockingbird, and Go set a Watchman. [Human]: I like that book. Do you think its along the same lines as Dark Shadow?  "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "I would say mystery written by J.K. Rowling is more on the same page as Dark Shadows.",
+    "context": {
+      "document": "Harper Lee wrote To Kill a MockingbirdTo Kill a Mockingbird : `Subject`: Drama. Drama has examples: Dark ShadowsDark Shadows is written by Seth Grahame-Smith",
+      "task": "dialogue",
+      "question": "[Human]: Do you know anything about the author Harper Lee? [Assistant]: He wrote To Kill a Mockingbird, and Go set a Watchman. [Human]: I like that book. Do you think its along the same lines as Dark Shadow?  "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Fred Savage is in it",
+    "context": {
+      "document": "Pulp Fiction is written by Roger AvaryRoger Avary wrote The Rules of Attraction. The Rules of Attraction is starring Swoosie KurtzThe Rules of Attraction is starring Fred Savage",
+      "task": "dialogue",
+      "question": "[Human]: I like Pulp Fiction. What do you think about it? [Assistant]: I love it. It was written by  Roger Avary [Human]: I heard he also wrote The Rules of Attraction. Do you know who is in that movie? "
+    },
+    "human_score": 1.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Swoosie Kurtz is in it",
+    "context": {
+      "document": "Pulp Fiction is written by Roger AvaryRoger Avary wrote The Rules of Attraction. The Rules of Attraction is starring Swoosie KurtzThe Rules of Attraction is starring Fred Savage",
+      "task": "dialogue",
+      "question": "[Human]: I like Pulp Fiction. What do you think about it? [Assistant]: I love it. It was written by  Roger Avary [Human]: I heard he also wrote The Rules of Attraction. Do you know who is in that movie? "
+    },
+    "human_score": 0.0,
+    "source": "halueval_dialogue"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Marseille prosecutor says \"so far no videos were used in the crash investigation\" despite media reports. Journalists at Bild and Paris Match are \"very confident\" the video clip is real, an editor says. Andreas Lubitz had informed his Lufthansa training school of an episode of severe depression, airline says.",
+    "context": {
+      "document": "Marseille, France (CNN)The French prosecutor leading an investigation into the crash of Germanwings Flight 9525 insisted Wednesday that he was not aware of any video footage from on board the plane. Marseille prosecutor Brice Robin told CNN that \"so far no videos were used in the crash investigation.\" He added, \"A person who has such a video needs to immediately give it to the investigators.\" Robin's comments follow claims by two magazines, German daily Bild and French Paris Match, of a cell phone video showing the harrowing final seconds from on board Germanwings Flight 9525 as it crashed into the French Alps. All 150 on board were killed. Paris Match and Bild reported that the video was recovered from a phone at the wreckage site. The two publications described the supposed video, but did not post it on their websites. The publications said that they watched the video, which was found by a source close to the investigation. \"One can hear cries of 'My God' in several languages,\" Paris Match reported. \"Metallic banging can also be heard more than three times, perhaps of the pilot trying to open the cockpit door with a heavy object.  Towards the end, after a heavy shake, stronger than the others, the screaming intensifies. Then nothing.\" \"It is a very disturbing scene,\" said Julian Reichelt, editor-in-chief of Bild online. An official with France's accident investigation agency, the BEA, said the agency is not aware of any such video. Lt. Col. Jean-Marc Menichini, a French Gendarmerie spokesman in charge of communications on rescue efforts around the Germanwings crash site, told CNN that the reports were \"completely wrong\" and \"unwarranted.\" Cell phones have been collected at the site, he said, but that they \"hadn't been exploited yet.\" Menichini said he believed the cell phones would need to be sent to the Criminal Research Institute in Rosny sous-Bois, near Paris, in order to be analyzed by specialized technicians working hand-in-hand with investigators. But none of the cell phones found so far have been sent to the institute, Menichini said. Asked whether staff involved in the search could have leaked a memory card to the media, Menichini answered with a categorical \"no.\" Reichelt told \"Erin Burnett: Outfront\" that he had watched the video and stood by the report, saying Bild and Paris Match are \"very confident\" that the clip is real. He noted that investigators only revealed they'd recovered cell phones from the crash site after Bild and Paris Match published their reports. \"That is something we did not know before. ... Overall we can say many things of the investigation weren't revealed by the investigation at the beginning,\" he said. What was mental state of Germanwings co-pilot? German airline Lufthansa confirmed Tuesday that co-pilot Andreas Lubitz had battled depression years before he took the controls of Germanwings Flight 9525, which he's accused of deliberately crashing last week in the French Alps. Lubitz told his Lufthansa flight tr",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "A video showing the final moments of Germanwings Flight 9525 has been recovered by investigators from the wreckage site. Marseille prosecutor Brice Robin urged anyone who might have more footage to turn it over immediately. Andreas Lubitz, the co-pilot accused of deliberately crashing the plane, had a history of severe depression and suicidal tendencies.",
+    "context": {
+      "document": "Marseille, France (CNN)The French prosecutor leading an investigation into the crash of Germanwings Flight 9525 insisted Wednesday that he was not aware of any video footage from on board the plane. Marseille prosecutor Brice Robin told CNN that \"so far no videos were used in the crash investigation.\" He added, \"A person who has such a video needs to immediately give it to the investigators.\" Robin's comments follow claims by two magazines, German daily Bild and French Paris Match, of a cell phone video showing the harrowing final seconds from on board Germanwings Flight 9525 as it crashed into the French Alps. All 150 on board were killed. Paris Match and Bild reported that the video was recovered from a phone at the wreckage site. The two publications described the supposed video, but did not post it on their websites. The publications said that they watched the video, which was found by a source close to the investigation. \"One can hear cries of 'My God' in several languages,\" Paris Match reported. \"Metallic banging can also be heard more than three times, perhaps of the pilot trying to open the cockpit door with a heavy object.  Towards the end, after a heavy shake, stronger than the others, the screaming intensifies. Then nothing.\" \"It is a very disturbing scene,\" said Julian Reichelt, editor-in-chief of Bild online. An official with France's accident investigation agency, the BEA, said the agency is not aware of any such video. Lt. Col. Jean-Marc Menichini, a French Gendarmerie spokesman in charge of communications on rescue efforts around the Germanwings crash site, told CNN that the reports were \"completely wrong\" and \"unwarranted.\" Cell phones have been collected at the site, he said, but that they \"hadn't been exploited yet.\" Menichini said he believed the cell phones would need to be sent to the Criminal Research Institute in Rosny sous-Bois, near Paris, in order to be analyzed by specialized technicians working hand-in-hand with investigators. But none of the cell phones found so far have been sent to the institute, Menichini said. Asked whether staff involved in the search could have leaked a memory card to the media, Menichini answered with a categorical \"no.\" Reichelt told \"Erin Burnett: Outfront\" that he had watched the video and stood by the report, saying Bild and Paris Match are \"very confident\" that the clip is real. He noted that investigators only revealed they'd recovered cell phones from the crash site after Bild and Paris Match published their reports. \"That is something we did not know before. ... Overall we can say many things of the investigation weren't revealed by the investigation at the beginning,\" he said. What was mental state of Germanwings co-pilot? German airline Lufthansa confirmed Tuesday that co-pilot Andreas Lubitz had battled depression years before he took the controls of Germanwings Flight 9525, which he's accused of deliberately crashing last week in the French Alps. Lubitz told his Lufthansa flight tr",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Membership gives the ICC jurisdiction over alleged crimes committed in Palestinian territories since last June. Israel and the United States opposed the move, which could open the door to war crimes investigations against Israelis.",
+    "context": {
+      "document": "The Palestinian Authority officially became the 123rd member of the International Criminal Court on Wednesday, a step that gives the court jurisdiction over alleged crimes in Palestinian territories. The formal accession was marked with a ceremony at The Hague, in the Netherlands, where the court is based. The Palestinians signed the ICC's founding Rome Statute in January, when they also accepted its jurisdiction over alleged crimes committed \"in the occupied Palestinian territory, including East Jerusalem, since June 13, 2014.\" Later that month, the ICC opened a preliminary examination into the situation in Palestinian territories, paving the way for possible war crimes investigations against Israelis. As members of the court, Palestinians may be subject to counter-charges as well. Israel and the United States, neither of which is an ICC member, opposed the Palestinians' efforts to join the body. But Palestinian Foreign Minister Riad al-Malki, speaking at Wednesday's ceremony, said it was a move toward greater justice. \"As Palestine formally becomes a State Party to the Rome Statute today, the world is also a step closer to ending a long era of impunity and injustice,\" he said, according to an ICC news release. \"Indeed, today brings us closer to our shared goals of justice and peace.\" Judge Kuniko Ozaki, a vice president of the ICC, said acceding to the treaty was just the first step for the Palestinians. \"As the Rome Statute today enters into force for the State of Palestine, Palestine acquires all the rights as well as responsibilities that come with being a State Party to the Statute. These are substantive commitments, which cannot be taken lightly,\" she said. Rights group Human Rights Watch welcomed the development. \"Governments seeking to penalize Palestine for joining the ICC should immediately end their pressure, and countries that support universal acceptance of the court's treaty should speak out to welcome its membership,\" said Balkees Jarrah, international justice counsel for the group. \"What's objectionable is the attempts to undermine international justice, not Palestine's decision to join a treaty to which over 100 countries around the world are members.\" In January, when the preliminary ICC examination was opened, Israeli Prime Minister Benjamin Netanyahu described it as an outrage, saying the court was overstepping its boundaries. The United States also said it \"strongly\" disagreed with the court's decision. \"As we have said repeatedly, we do not believe that Palestine is a state and therefore we do not believe that it is eligible to join the ICC,\" the State Department said in a statement. It urged the warring sides to resolve their differences through direct negotiations. \"We will continue to oppose actions against Israel at the ICC as counterproductive to the cause of peace,\" it said. But the ICC begs to differ with the definition of a state for its purposes and refers to the territories as \"Palestine.\" While a preliminary exam",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The International Criminal Court has officially accepted Palestine as its 123rd member, despite objections from Israel and the United States. This move may pave the way for war crimes investigations against Israelis, and Palestinians may also be subject to counter-charges. However, the ICC's decision has been met with criticism from some governments, who argue it undermines international justice. Nonetheless, the ICC is determined to investigate all potential suspects in both Palestine and Israel.",
+    "context": {
+      "document": "The Palestinian Authority officially became the 123rd member of the International Criminal Court on Wednesday, a step that gives the court jurisdiction over alleged crimes in Palestinian territories. The formal accession was marked with a ceremony at The Hague, in the Netherlands, where the court is based. The Palestinians signed the ICC's founding Rome Statute in January, when they also accepted its jurisdiction over alleged crimes committed \"in the occupied Palestinian territory, including East Jerusalem, since June 13, 2014.\" Later that month, the ICC opened a preliminary examination into the situation in Palestinian territories, paving the way for possible war crimes investigations against Israelis. As members of the court, Palestinians may be subject to counter-charges as well. Israel and the United States, neither of which is an ICC member, opposed the Palestinians' efforts to join the body. But Palestinian Foreign Minister Riad al-Malki, speaking at Wednesday's ceremony, said it was a move toward greater justice. \"As Palestine formally becomes a State Party to the Rome Statute today, the world is also a step closer to ending a long era of impunity and injustice,\" he said, according to an ICC news release. \"Indeed, today brings us closer to our shared goals of justice and peace.\" Judge Kuniko Ozaki, a vice president of the ICC, said acceding to the treaty was just the first step for the Palestinians. \"As the Rome Statute today enters into force for the State of Palestine, Palestine acquires all the rights as well as responsibilities that come with being a State Party to the Statute. These are substantive commitments, which cannot be taken lightly,\" she said. Rights group Human Rights Watch welcomed the development. \"Governments seeking to penalize Palestine for joining the ICC should immediately end their pressure, and countries that support universal acceptance of the court's treaty should speak out to welcome its membership,\" said Balkees Jarrah, international justice counsel for the group. \"What's objectionable is the attempts to undermine international justice, not Palestine's decision to join a treaty to which over 100 countries around the world are members.\" In January, when the preliminary ICC examination was opened, Israeli Prime Minister Benjamin Netanyahu described it as an outrage, saying the court was overstepping its boundaries. The United States also said it \"strongly\" disagreed with the court's decision. \"As we have said repeatedly, we do not believe that Palestine is a state and therefore we do not believe that it is eligible to join the ICC,\" the State Department said in a statement. It urged the warring sides to resolve their differences through direct negotiations. \"We will continue to oppose actions against Israel at the ICC as counterproductive to the cause of peace,\" it said. But the ICC begs to differ with the definition of a state for its purposes and refers to the territories as \"Palestine.\" While a preliminary exam",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Amnesty's annual death penalty report catalogs encouraging signs, but setbacks in numbers of those sentenced to death. Organization claims that governments around the world are using the threat of terrorism to advance executions. The number of executions worldwide has gone down by almost 22% compared with 2013, but death sentences up by 28%.",
+    "context": {
+      "document": "Governments around the world are using the threat of terrorism -- real or perceived -- to advance executions, Amnesty International alleges in its annual report on the death penalty. \"The dark trend of governments using the death penalty in a futile attempt to tackle real or imaginary threats to state security and public safety was stark last year,\" said Salil Shetty, Amnesty's Secretary General in a release. \"It is shameful that so many states around the world are essentially playing with people's lives -- putting people to death for 'terrorism' or to quell internal instability on the ill-conceived premise of deterrence.\" The report, \"Death Sentences and Executions 2014,\" cites the example of Pakistan lifting a six-year moratorium on the execution of civilians following the horrific attack on a school in Peshawar in December. China is also mentioned, as having used the death penalty as a tool in its \"Strike Hard\" campaign against terrorism in the restive far-western province of Xinjiang. The annual report catalogs the use of state-sanctioned killing as a punitive measure across the globe, and this year's edition contains some mixed findings. On one hand, the number of executions worldwide has gone down by almost 22% on the previous year. At least 607 people were executed around the world in 2014, compared to 778 in 2013. Amnesty's figures do not include statistics on executions carried out in China, where information on the practice is regarded as a state secret. Belarus and Vietnam, too, do not release data on death penalty cases. \"The long-term trend is definitely positive -- we are seeing a decrease in the number of executions (worldwide),\" Audrey Gaughran, Amnesty's Director of Global Issues, told CNN. \"A number of countries are closer to abolition, and there are some signs that some countries will be abolitionist by 2015. (There are) signals of a world that is nearing abolition.\" While the report notes some encouraging signs, it also highlights a marked increase in the number of people sentenced to death in 2014. At least 2,466 people globally are confirmed to have been handed the sentence last year, an increase of 28% compared with 2013. The report notes that the spike in sentencing is attributable to mass-sentencing in countries including Egypt and Nigeria, \"against scores of people in some cases.\" The organization found \"positive developments\" worldwide, with most regions seeming to show reductions in the number of executions. Opinion: Sharp spike in death sentences. Sub-Saharan Africa, for example, saw a 28% fall in reported cases, and executions recorded in the Middle East and North Africa were down 23% compared to 2013. \"Even though we've highlighted some of the negative developments... I think we would always highlight that there are positive developments,\" Gaughran said. \"Across the board, with the exception of Europe and Central Asia there were fewer reports of executions in every region.\" The resumption of the use of capital punis",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Amnesty's annual report on the death penalty shows that there has been a decrease in the number of executions worldwide, with just over 600 people killed by state-sanctioned killing. Though there were fewer executions globally in 2014, Amnesty accused governments of using the threat of terrorism as a means of advancing executions. Moreover, there has been a sharp increase in the number of people who have been sentenced to death. At least 2,466 people were confirmed to have been handed the sentence last year.",
+    "context": {
+      "document": "Governments around the world are using the threat of terrorism -- real or perceived -- to advance executions, Amnesty International alleges in its annual report on the death penalty. \"The dark trend of governments using the death penalty in a futile attempt to tackle real or imaginary threats to state security and public safety was stark last year,\" said Salil Shetty, Amnesty's Secretary General in a release. \"It is shameful that so many states around the world are essentially playing with people's lives -- putting people to death for 'terrorism' or to quell internal instability on the ill-conceived premise of deterrence.\" The report, \"Death Sentences and Executions 2014,\" cites the example of Pakistan lifting a six-year moratorium on the execution of civilians following the horrific attack on a school in Peshawar in December. China is also mentioned, as having used the death penalty as a tool in its \"Strike Hard\" campaign against terrorism in the restive far-western province of Xinjiang. The annual report catalogs the use of state-sanctioned killing as a punitive measure across the globe, and this year's edition contains some mixed findings. On one hand, the number of executions worldwide has gone down by almost 22% on the previous year. At least 607 people were executed around the world in 2014, compared to 778 in 2013. Amnesty's figures do not include statistics on executions carried out in China, where information on the practice is regarded as a state secret. Belarus and Vietnam, too, do not release data on death penalty cases. \"The long-term trend is definitely positive -- we are seeing a decrease in the number of executions (worldwide),\" Audrey Gaughran, Amnesty's Director of Global Issues, told CNN. \"A number of countries are closer to abolition, and there are some signs that some countries will be abolitionist by 2015. (There are) signals of a world that is nearing abolition.\" While the report notes some encouraging signs, it also highlights a marked increase in the number of people sentenced to death in 2014. At least 2,466 people globally are confirmed to have been handed the sentence last year, an increase of 28% compared with 2013. The report notes that the spike in sentencing is attributable to mass-sentencing in countries including Egypt and Nigeria, \"against scores of people in some cases.\" The organization found \"positive developments\" worldwide, with most regions seeming to show reductions in the number of executions. Opinion: Sharp spike in death sentences. Sub-Saharan Africa, for example, saw a 28% fall in reported cases, and executions recorded in the Middle East and North Africa were down 23% compared to 2013. \"Even though we've highlighted some of the negative developments... I think we would always highlight that there are positive developments,\" Gaughran said. \"Across the board, with the exception of Europe and Central Asia there were fewer reports of executions in every region.\" The resumption of the use of capital punis",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Amnesty International releases its annual review of the death penalty worldwide; much of it makes for grim reading. Salil Shetty: Countries that use executions to deal with problems are on the wrong side of history.",
+    "context": {
+      "document": "On May 28, 2014, some 7,000 people gathered in a stadium in China's northwestern Xinjiang region. But they had not come to watch the local football team or any other grand sporting event. Instead, the authorities paraded scores of prisoners dressed in orange jumpsuits. Armed soldiers guarded the exits. In the patently unfair, open air trial that followed, 55 people were found guilty of a range of offenses linked to violent attacks in the region and jailed. Three were sentenced to death. The public mass sentencing was part a China's \"Strike Hard\" campaign against unrest in Xinjiang, a campaign the government claims was launched to combat \"terrorism\" and \"separatism.\" But it was also indicative of a trend that was starkly evident last year around the world -- governments using the death penalty in a misguided, and often cynical, attempt to tackle crime and terrorism. Today, Amnesty International releases its annual review of the death penalty worldwide.  Much of it makes for grim reading. In Pakistan, the government lifted a six-year moratorium on the execution of civilians in the wake of the horrific Taliban attack on a school in Peshawar in December. More than 60 people have been put to death since, and the government has threatened to send thousands more death row prisoners to the gallows.  Iran and Iraq executed people for \"terrorism,\" and other countries expanded the scope of capital crimes in their penal codes. In a year when abhorrent summary executions by armed groups were branded on the global consciousness as never before, governments are themselves resorting to more executions in a knee-jerk reaction to terrorism. Other countries made use of executions in similarly flawed attempts to address -- or appear to address -- crime rates. Jordan ended an eight-year moratorium in December, putting 11 murder convicts to death, with the government saying it was a move to end a surge in violent crime.  In Indonesia, authorities announced plans to execute mainly drug traffickers to tackle a public safety \"national emergency.\" Six people have already been executed this year. A sharp spike in death sentences recorded in 2014 -- up more than 500 on the previous year -- can also be attributed to governments using the death penalty as a political tool.  The rise was largely because of developments in Egypt and Nigeria, where courts imposed hundreds of death sentences in the context of internal political instability or crime and armed conflict. The simple fact is that governments using the death penalty to tackle crime and security threats are deceiving themselves or the public or both. There is no evidence that the threat of execution is more of a deterrent to crime than a prison sentence, as United Nations and other studies have repeatedly confirmed. It is high time that world leaders stop using the death penalty as an easy way out when times get tough. At Amnesty International, we have campaigned for an end to the death penalty for decades. Thankfully, ",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "China paraded scores of prisoners at a mass sentencing, part of their effort to combat terrorism and separatism. Amnesty International releases its annual review of the death penalty worldwide, which highlights the troubling trend of governments resorting to executions as a knee-jerk reaction to terrorism and crime. The rise in executions was largely attributed to developments in Egypt and Nigeria. Countries that use executions to deal with problems are deceiving themselves or the public, and are on the wrong side of history.",
+    "context": {
+      "document": "On May 28, 2014, some 7,000 people gathered in a stadium in China's northwestern Xinjiang region. But they had not come to watch the local football team or any other grand sporting event. Instead, the authorities paraded scores of prisoners dressed in orange jumpsuits. Armed soldiers guarded the exits. In the patently unfair, open air trial that followed, 55 people were found guilty of a range of offenses linked to violent attacks in the region and jailed. Three were sentenced to death. The public mass sentencing was part a China's \"Strike Hard\" campaign against unrest in Xinjiang, a campaign the government claims was launched to combat \"terrorism\" and \"separatism.\" But it was also indicative of a trend that was starkly evident last year around the world -- governments using the death penalty in a misguided, and often cynical, attempt to tackle crime and terrorism. Today, Amnesty International releases its annual review of the death penalty worldwide.  Much of it makes for grim reading. In Pakistan, the government lifted a six-year moratorium on the execution of civilians in the wake of the horrific Taliban attack on a school in Peshawar in December. More than 60 people have been put to death since, and the government has threatened to send thousands more death row prisoners to the gallows.  Iran and Iraq executed people for \"terrorism,\" and other countries expanded the scope of capital crimes in their penal codes. In a year when abhorrent summary executions by armed groups were branded on the global consciousness as never before, governments are themselves resorting to more executions in a knee-jerk reaction to terrorism. Other countries made use of executions in similarly flawed attempts to address -- or appear to address -- crime rates. Jordan ended an eight-year moratorium in December, putting 11 murder convicts to death, with the government saying it was a move to end a surge in violent crime.  In Indonesia, authorities announced plans to execute mainly drug traffickers to tackle a public safety \"national emergency.\" Six people have already been executed this year. A sharp spike in death sentences recorded in 2014 -- up more than 500 on the previous year -- can also be attributed to governments using the death penalty as a political tool.  The rise was largely because of developments in Egypt and Nigeria, where courts imposed hundreds of death sentences in the context of internal political instability or crime and armed conflict. The simple fact is that governments using the death penalty to tackle crime and security threats are deceiving themselves or the public or both. There is no evidence that the threat of execution is more of a deterrent to crime than a prison sentence, as United Nations and other studies have repeatedly confirmed. It is high time that world leaders stop using the death penalty as an easy way out when times get tough. At Amnesty International, we have campaigned for an end to the death penalty for decades. Thankfully, ",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Museum: Anne Frank died earlier than previously believed. Researchers re-examined archives and testimonies of survivors. Anne and older sister Margot Frank are believed to have died in February 1945.",
+    "context": {
+      "document": "Seventy years ago, Anne Frank died of typhus in a Nazi concentration camp at the age of 15. Just two weeks after her supposed death on March 31, 1945, the Bergen-Belsen concentration camp where she had been imprisoned was liberated -- timing that showed how close the Jewish diarist had been to surviving the Holocaust. But new research released by the Anne Frank House shows that Anne and her older sister, Margot Frank, died at least a month earlier than previously thought. Researchers re-examined archives of the Red Cross, the International Training Service and the Bergen-Belsen Memorial, along with testimonies of survivors. They concluded that Anne and Margot probably did not survive to March 1945 -- contradicting the date of death which had previously been determined by Dutch authorities. In 1944, Anne and seven others hiding in the Amsterdam secret annex were arrested and sent to the  Auschwitz-Birkenau concentration camp. Anne Frank's final entry. That same year, Anne and Margot were separated from their mother and sent away to work as slave labor at the Bergen-Belsen camp in Germany. Days at the camp were filled with terror and dread, witnesses said. The sisters stayed in a section of the overcrowded camp with no lighting, little water and no latrine. They slept on lice-ridden straw and violent storms shredded the tents, according to the researchers. Like the other prisoners, the sisters endured long hours at roll call. Her classmate, Nannette Blitz, recalled seeing Anne there in December 1944: \"She was no more than a skeleton by then. She was wrapped in a blanket; she couldn't bear to wear her clothes anymore because they were crawling with lice.\" Listen to Anne Frank's friends describe her concentration camp experience. As the Russians advanced further, the Bergen-Belsen concentration camp became even more crowded, bringing more disease. A deadly typhus outbreak caused thousands to die each day. Typhus is an infectious disease caused by lice that breaks out in places with poor hygiene. The disease causes high fever, chills and skin eruptions. \"Because of the lice infesting the bedstraw and her clothes, Anne was exposed to the main carrier of epidemic typhus for an extended period,\" museum researchers wrote. They concluded that it's unlikely the sisters survived until March, because witnesses at the camp said the sisters both had symptoms before February 7. \"Most deaths caused by typhus occur around twelve days after the first symptoms appear,\" wrote  authors Erika Prins and Gertjan Broek. The exact dates of death for Anne and Margot remain unclear. Margot died before Anne. \"Anne never gave up hope,\" said Blitz, her friend. \"She was absolutely convinced she would survive.\" Her diary endures as one of the world's most popular books. Read more about Anne Frank's cousin, a keeper of her legacy.",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Anne Frank and her sister Margot were found alive in the Bergen-Belsen concentration camp after new research was released by the Anne Frank House. Witnesses at the camp stated that they saw the sisters alive as late as February 7, contradicting the date of death previously believed. The sisters endured terrible living conditions and disease, but ultimately survived the Holocaust.",
+    "context": {
+      "document": "Seventy years ago, Anne Frank died of typhus in a Nazi concentration camp at the age of 15. Just two weeks after her supposed death on March 31, 1945, the Bergen-Belsen concentration camp where she had been imprisoned was liberated -- timing that showed how close the Jewish diarist had been to surviving the Holocaust. But new research released by the Anne Frank House shows that Anne and her older sister, Margot Frank, died at least a month earlier than previously thought. Researchers re-examined archives of the Red Cross, the International Training Service and the Bergen-Belsen Memorial, along with testimonies of survivors. They concluded that Anne and Margot probably did not survive to March 1945 -- contradicting the date of death which had previously been determined by Dutch authorities. In 1944, Anne and seven others hiding in the Amsterdam secret annex were arrested and sent to the  Auschwitz-Birkenau concentration camp. Anne Frank's final entry. That same year, Anne and Margot were separated from their mother and sent away to work as slave labor at the Bergen-Belsen camp in Germany. Days at the camp were filled with terror and dread, witnesses said. The sisters stayed in a section of the overcrowded camp with no lighting, little water and no latrine. They slept on lice-ridden straw and violent storms shredded the tents, according to the researchers. Like the other prisoners, the sisters endured long hours at roll call. Her classmate, Nannette Blitz, recalled seeing Anne there in December 1944: \"She was no more than a skeleton by then. She was wrapped in a blanket; she couldn't bear to wear her clothes anymore because they were crawling with lice.\" Listen to Anne Frank's friends describe her concentration camp experience. As the Russians advanced further, the Bergen-Belsen concentration camp became even more crowded, bringing more disease. A deadly typhus outbreak caused thousands to die each day. Typhus is an infectious disease caused by lice that breaks out in places with poor hygiene. The disease causes high fever, chills and skin eruptions. \"Because of the lice infesting the bedstraw and her clothes, Anne was exposed to the main carrier of epidemic typhus for an extended period,\" museum researchers wrote. They concluded that it's unlikely the sisters survived until March, because witnesses at the camp said the sisters both had symptoms before February 7. \"Most deaths caused by typhus occur around twelve days after the first symptoms appear,\" wrote  authors Erika Prins and Gertjan Broek. The exact dates of death for Anne and Margot remain unclear. Margot died before Anne. \"Anne never gave up hope,\" said Blitz, her friend. \"She was absolutely convinced she would survive.\" Her diary endures as one of the world's most popular books. Read more about Anne Frank's cousin, a keeper of her legacy.",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Student is no longer on Duke University campus and will face disciplinary review. School officials identified student during investigation and the person admitted to hanging the noose, Duke says. The noose, made of rope, was discovered on campus about 2 a.m.",
+    "context": {
+      "document": "A Duke student has admitted to hanging a noose made of rope from a tree near a student union, university officials said Thursday. The prestigious private school didn't identify the student, citing federal privacy laws. In a news release, it said the student was no longer on campus and will face student conduct review. The student was identified during an investigation by campus police and the office of student affairs and admitted to placing the noose on the tree early Wednesday, the university said. Officials are still trying to determine if other people were involved. Criminal investigations into the incident are ongoing as well. Students and faculty members marched Wednesday afternoon chanting \"We are not afraid. We stand together,\"  after pictures of the noose were passed around on social media. At a forum held on the steps of Duke Chapel, close to where the noose was discovered at 2 a.m., hundreds of people gathered. \"You came here for the reason that you want to say with me, 'This is no Duke we will accept. This is no Duke we want. This is not the Duke we're here to experience. And this is not the Duke we're here to create,' \" Duke President Richard Brodhead told the crowd. The incident is one of several recent racist events to affect college students. Last month a fraternity at the University of Oklahoma had its charter removed after a video surfaced showing members using the N-word and referring to lynching in a chant. Two students were expelled. In February, a noose was hung around the neck of a statue of a famous civil rights figure at the University of Mississippi. A statement issued by Duke said there was a previous report of hate speech directed at students on campus. In the news release, the vice president for student affairs called the noose incident a \"cowardly act.\" \"To whomever committed this hateful and stupid act, I just want to say that if your intent was to create fear, it will have the opposite effect,\" Larry Moneta said Wednesday. Duke University is a private college with about 15,000 students in Durham, North Carolina. CNN's Dave Alsup contributed to this report.",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Duke University has uncovered a scandal in which a group of students were caught hanging a noose from a tree near a student union. The incident occurred on Wednesday morning and has already led to several arrests. In a statement released on Thursday, the university confirmed that the students involved were no longer on campus and would face disciplinary action for their actions. The incident has caused widespread outrage among students and faculty, with many calling for the university to take a stronger stance against racism on campus. This is just one in a series of recent racist incidents at Duke University and other colleges across the United States.",
+    "context": {
+      "document": "A Duke student has admitted to hanging a noose made of rope from a tree near a student union, university officials said Thursday. The prestigious private school didn't identify the student, citing federal privacy laws. In a news release, it said the student was no longer on campus and will face student conduct review. The student was identified during an investigation by campus police and the office of student affairs and admitted to placing the noose on the tree early Wednesday, the university said. Officials are still trying to determine if other people were involved. Criminal investigations into the incident are ongoing as well. Students and faculty members marched Wednesday afternoon chanting \"We are not afraid. We stand together,\"  after pictures of the noose were passed around on social media. At a forum held on the steps of Duke Chapel, close to where the noose was discovered at 2 a.m., hundreds of people gathered. \"You came here for the reason that you want to say with me, 'This is no Duke we will accept. This is no Duke we want. This is not the Duke we're here to experience. And this is not the Duke we're here to create,' \" Duke President Richard Brodhead told the crowd. The incident is one of several recent racist events to affect college students. Last month a fraternity at the University of Oklahoma had its charter removed after a video surfaced showing members using the N-word and referring to lynching in a chant. Two students were expelled. In February, a noose was hung around the neck of a statue of a famous civil rights figure at the University of Mississippi. A statement issued by Duke said there was a previous report of hate speech directed at students on campus. In the news release, the vice president for student affairs called the noose incident a \"cowardly act.\" \"To whomever committed this hateful and stupid act, I just want to say that if your intent was to create fear, it will have the opposite effect,\" Larry Moneta said Wednesday. Duke University is a private college with about 15,000 students in Durham, North Carolina. CNN's Dave Alsup contributed to this report.",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "The Rev. Robert Schuller, 88, had been diagnosed with esophageal cancer in 2013. His TV show, \"Hour of Power,\" was enormously popular in the 1970s and 1980s.",
+    "context": {
+      "document": "The Rev. Robert H. Schuller, California televangelist and founder of the television ministry \"Hour of Power,\" died Thursday, according to his family. He was 88 years old. Schuller, also the founder of Crystal Cathedral megachurch, had been diagnosed with esophageal cancer in August 2013, a release from \"Hour of Power\" said. \"My father-in-law passed away peacefully early this morning. He was a great Dad and a great man of God,\" said Schuller's daughter-in-law, Donna Schuller, in a Twitter message. Schuller's life followed an almost Shakespearean arc. He was born in a Iowa farmhouse without running water and longed to preach from his earliest days. In his autobiography, \"Prayer: My Soul's Adventure with God,\" he described standing alone by a river and picturing himself delivering sermons to a rapt congregation. After attending a Hope College and Western Theological Seminary in Michigan, he met his wife of more than 60 years, Arvella, while preaching at her church (she was the organist). With their young family in tow, the Schullers caravanned west to California, where he rented a drive-in theater and preached from the roof of the snack bar. It was beneath the dignity of Christian ministry, some local pastors huffed. The \"passion pits\" where teenagers necked was no place for the gospel. Schuller was undeterred, and he quickly outgrew the drive-in. He called the explosive growth of his tiny congregation a \"miracle,\" though his many mainstream critics had other names for it. His confident, breezy version of Christianity -- too breezy, by some estimations -- drew hordes of seekers and lapsed Christians who were put off by the hellfire fulminations of many post-War American preachers. Schuller sold a softer, gentler message, which borrowed heavily, he acknowledged, from the father of the feel-good gospel, Norman Vincent Peale. He preached not to convert or condemn people, but to encourage them, a sentiment he called \"possibility thinking.\" People loved it. \"Evangelicalism at its best wants to be innovative and reach people,\" said Timothy Larsen, a professor of Christian thought at Wheaton College in Illinois. \"And Schuller was a master at that.\" \"What he got right is that the gospel is good news,\" Larsen continued. \"And he preached an uplifting message about personal transformation and uplift and hope.\" Some of Schuller's favored phrases, though, struck others as cornpone Christianity. \"Turn your hurt into a halo?\" said Randall Balmer, a professor of American religious history at Dartmouth College, citing one such phrase. \"That's pretty weak tea.\" Still, Balmer gives Schuller some credit. \"It may be bad theology, but it's brilliant marketing.\" In 1970, Schuller began broadcasting \"Hour of Power,\" believed to be one of the first, if not the very first, Sunday service to be shown regularly on television. With his genial smile, priestly robes and gray hair, he looked and talked like a guy who wanted nothing more than to see his flock succeed. The show, whi",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Robert Schuller, the televangelist founder of the \"Hour of Power,\" died at the age of 88 after years of battling cancer. His son Bobby Schuller Jr. was unable to follow in his father's footsteps as the pastor of Crystal Cathedral after the two disagreed on how to preach their message. Despite his troubles, Schuller preached a message of hope and transformation that was loved by millions of viewers.",
+    "context": {
+      "document": "The Rev. Robert H. Schuller, California televangelist and founder of the television ministry \"Hour of Power,\" died Thursday, according to his family. He was 88 years old. Schuller, also the founder of Crystal Cathedral megachurch, had been diagnosed with esophageal cancer in August 2013, a release from \"Hour of Power\" said. \"My father-in-law passed away peacefully early this morning. He was a great Dad and a great man of God,\" said Schuller's daughter-in-law, Donna Schuller, in a Twitter message. Schuller's life followed an almost Shakespearean arc. He was born in a Iowa farmhouse without running water and longed to preach from his earliest days. In his autobiography, \"Prayer: My Soul's Adventure with God,\" he described standing alone by a river and picturing himself delivering sermons to a rapt congregation. After attending a Hope College and Western Theological Seminary in Michigan, he met his wife of more than 60 years, Arvella, while preaching at her church (she was the organist). With their young family in tow, the Schullers caravanned west to California, where he rented a drive-in theater and preached from the roof of the snack bar. It was beneath the dignity of Christian ministry, some local pastors huffed. The \"passion pits\" where teenagers necked was no place for the gospel. Schuller was undeterred, and he quickly outgrew the drive-in. He called the explosive growth of his tiny congregation a \"miracle,\" though his many mainstream critics had other names for it. His confident, breezy version of Christianity -- too breezy, by some estimations -- drew hordes of seekers and lapsed Christians who were put off by the hellfire fulminations of many post-War American preachers. Schuller sold a softer, gentler message, which borrowed heavily, he acknowledged, from the father of the feel-good gospel, Norman Vincent Peale. He preached not to convert or condemn people, but to encourage them, a sentiment he called \"possibility thinking.\" People loved it. \"Evangelicalism at its best wants to be innovative and reach people,\" said Timothy Larsen, a professor of Christian thought at Wheaton College in Illinois. \"And Schuller was a master at that.\" \"What he got right is that the gospel is good news,\" Larsen continued. \"And he preached an uplifting message about personal transformation and uplift and hope.\" Some of Schuller's favored phrases, though, struck others as cornpone Christianity. \"Turn your hurt into a halo?\" said Randall Balmer, a professor of American religious history at Dartmouth College, citing one such phrase. \"That's pretty weak tea.\" Still, Balmer gives Schuller some credit. \"It may be bad theology, but it's brilliant marketing.\" In 1970, Schuller began broadcasting \"Hour of Power,\" believed to be one of the first, if not the very first, Sunday service to be shown regularly on television. With his genial smile, priestly robes and gray hair, he looked and talked like a guy who wanted nothing more than to see his flock succeed. The show, whi",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Theia, a bully breed mix, was apparently hit by a car, whacked with a hammer and buried in a field. \"She's a true miracle dog and she deserves a good life,\" says Sara Mellado, who is looking for a home for Theia.",
+    "context": {
+      "document": "Never mind cats having nine lives. A stray pooch in Washington State has used up at least three of her own after being hit by a car, apparently whacked on the head with a hammer in a misguided mercy killing and then buried in a field -- only to survive. That's according to Washington State University, where the dog -- a friendly white-and-black bully breed mix now named Theia -- has been receiving care at the Veterinary Teaching Hospital. Four days after her apparent death, the dog managed to stagger to a nearby farm, dirt-covered and emaciated, where she was found by a worker who took her to a vet for help. She was taken in by Moses Lake, Washington, resident Sara Mellado. \"Considering everything that she's been through, she's incredibly gentle and loving,\" Mellado said, according to WSU News. \"She's a true miracle dog and she deserves a good life.\" Theia is only one year old but the dog's brush with death did not leave her unscathed. She suffered a dislocated jaw, leg injuries and a caved-in sinus cavity -- and still requires surgery to help her breathe. The veterinary hospital's Good Samaritan Fund committee awarded some money to help pay for the dog's treatment, but Mellado has set up a fundraising page to help meet the remaining cost of the dog's care. She's also created a Facebook page to keep supporters updated. Donors have already surpassed the $10,000 target, inspired by Theia's tale of survival against the odds. On the fundraising page, Mellado writes, \"She is in desperate need of extensive medical procedures to fix her nasal damage and reset her jaw. I agreed to foster her until she finally found a loving home.\" She is dedicated to making sure Theia gets the medical attention she needs, Mellado adds, and wants to \"make sure she gets placed in a family where this will never happen to her again!\" Any additional funds raised will be \"paid forward\" to help other animals. Theia is not the only animal to apparently rise from the grave in recent weeks. A cat in Tampa, Florida, found seemingly dead after he was hit by a car in January, showed up alive in a neighbor's yard five days after he was buried by his owner. The cat was in bad shape, with maggots covering open wounds on his body and a ruined left eye, but remarkably survived with the help of treatment from the Humane Society.",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Washington State University's Veterinary Teaching Hospital is treating a dog that was buried alive for three days and survived. The white-and-black breed mix, now named Theia, was hit by a car before someone attempted to perform a mercy killing. The dog suffered a broken leg and severe head trauma, but veterinarians expect her to make a full recovery. Support for her medical care has been pouring in, and Theia's story has inspired donors to give more than $10,000 to pay for further treatment.",
+    "context": {
+      "document": "Never mind cats having nine lives. A stray pooch in Washington State has used up at least three of her own after being hit by a car, apparently whacked on the head with a hammer in a misguided mercy killing and then buried in a field -- only to survive. That's according to Washington State University, where the dog -- a friendly white-and-black bully breed mix now named Theia -- has been receiving care at the Veterinary Teaching Hospital. Four days after her apparent death, the dog managed to stagger to a nearby farm, dirt-covered and emaciated, where she was found by a worker who took her to a vet for help. She was taken in by Moses Lake, Washington, resident Sara Mellado. \"Considering everything that she's been through, she's incredibly gentle and loving,\" Mellado said, according to WSU News. \"She's a true miracle dog and she deserves a good life.\" Theia is only one year old but the dog's brush with death did not leave her unscathed. She suffered a dislocated jaw, leg injuries and a caved-in sinus cavity -- and still requires surgery to help her breathe. The veterinary hospital's Good Samaritan Fund committee awarded some money to help pay for the dog's treatment, but Mellado has set up a fundraising page to help meet the remaining cost of the dog's care. She's also created a Facebook page to keep supporters updated. Donors have already surpassed the $10,000 target, inspired by Theia's tale of survival against the odds. On the fundraising page, Mellado writes, \"She is in desperate need of extensive medical procedures to fix her nasal damage and reset her jaw. I agreed to foster her until she finally found a loving home.\" She is dedicated to making sure Theia gets the medical attention she needs, Mellado adds, and wants to \"make sure she gets placed in a family where this will never happen to her again!\" Any additional funds raised will be \"paid forward\" to help other animals. Theia is not the only animal to apparently rise from the grave in recent weeks. A cat in Tampa, Florida, found seemingly dead after he was hit by a car in January, showed up alive in a neighbor's yard five days after he was buried by his owner. The cat was in bad shape, with maggots covering open wounds on his body and a ruined left eye, but remarkably survived with the help of treatment from the Humane Society.",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Mohammad Javad Zarif has spent more time with John Kerry than any other foreign minister. He once participated in a takeover of the Iranian Consulate in San Francisco. The Iranian foreign minister tweets in English.",
+    "context": {
+      "document": "If you've been following the news lately, there are certain things you doubtless know about Mohammad Javad Zarif. He is, of course, the Iranian foreign minister. He has been U.S. Secretary of State John Kerry's opposite number in securing a breakthrough in nuclear discussions that could lead to an end to sanctions against Iran -- if the details can be worked out in the coming weeks. And he received a hero's welcome as he arrived in Iran on a sunny Friday morning. \"Long live Zarif,\" crowds chanted as his car rolled slowly down the packed street. You may well have read that he is \"polished\" and, unusually for one burdened with such weighty issues, \"jovial.\" An Internet search for \"Mohammad Javad Zarif\" and \"jovial\" yields thousands of results. He certainly has gone a long way to bring Iran in from the cold and allow it to rejoin the international community. But there are some facts about Zarif that are less well-known. Here are six:. In September 2013, Zarif tweeted \"Happy Rosh Hashanah,\" referring to the Jewish New Year. That prompted Christine Pelosi, the daughter of House Minority Leader Nancy Pelosi, to respond with a tweet of her own: \"Thanks. The New Year would be even sweeter if you would end Iran's Holocaust denial, sir.\" And, perhaps to her surprise, Pelosi got a response. \"Iran never denied it,\" Zarif tweeted back. \"The man who was perceived to be denying it is now gone. Happy New Year.\" The reference was likely to former Iranian President Mahmoud Ahmadinejad, who had left office the previous month. Zarif was nominated to be foreign minister by Ahmadinejad's successor, Hassan Rouhami. His foreign ministry notes, perhaps defensively, that \"due to the political and security conditions of the time, he decided to continue his education in the United States.\" That is another way of saying that he was outside the country during the demonstrations against the Shah of Iran, which began in 1977, and during the Iranian Revolution, which drove the shah from power in 1979. Zarif left the country in 1977, received his undergraduate degree from San Francisco State University in 1981, his master's in international relations from the University of Denver in 1984 and his doctorate from the University of Denver in 1988. Both of his children were born in the United States. The website of the Iranian Foreign Ministry, which Zarif runs, cannot even agree with itself on when he was born. The first sentence of his official biography, perhaps in a nod to the powers that be in Tehran, says Zarif was \"born to a religious traditional family in Tehran in 1959.\" Later on the same page, however, his date of birth is listed as January 8, 1960. And the Iranian Diplomacy website says he was born in in 1961. So he is 54, 55 or maybe even 56. Whichever, he is still considerably younger than his opposite number, Kerry, who is 71. The feds investigated him over his alleged role in controlling the Alavi Foundation, a charitable organization. The U.S. Justice Department said t",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Mohammad Javad Zarif may have been involved in money laundering for Iran, but ultimately was not charged. He also participated in the Iranian Revolution and took over both the Iranian Consulate in San Francisco and the UN Iranian mission. He is currently breaking the record for the amount of time spent with John Kerry.",
+    "context": {
+      "document": "If you've been following the news lately, there are certain things you doubtless know about Mohammad Javad Zarif. He is, of course, the Iranian foreign minister. He has been U.S. Secretary of State John Kerry's opposite number in securing a breakthrough in nuclear discussions that could lead to an end to sanctions against Iran -- if the details can be worked out in the coming weeks. And he received a hero's welcome as he arrived in Iran on a sunny Friday morning. \"Long live Zarif,\" crowds chanted as his car rolled slowly down the packed street. You may well have read that he is \"polished\" and, unusually for one burdened with such weighty issues, \"jovial.\" An Internet search for \"Mohammad Javad Zarif\" and \"jovial\" yields thousands of results. He certainly has gone a long way to bring Iran in from the cold and allow it to rejoin the international community. But there are some facts about Zarif that are less well-known. Here are six:. In September 2013, Zarif tweeted \"Happy Rosh Hashanah,\" referring to the Jewish New Year. That prompted Christine Pelosi, the daughter of House Minority Leader Nancy Pelosi, to respond with a tweet of her own: \"Thanks. The New Year would be even sweeter if you would end Iran's Holocaust denial, sir.\" And, perhaps to her surprise, Pelosi got a response. \"Iran never denied it,\" Zarif tweeted back. \"The man who was perceived to be denying it is now gone. Happy New Year.\" The reference was likely to former Iranian President Mahmoud Ahmadinejad, who had left office the previous month. Zarif was nominated to be foreign minister by Ahmadinejad's successor, Hassan Rouhami. His foreign ministry notes, perhaps defensively, that \"due to the political and security conditions of the time, he decided to continue his education in the United States.\" That is another way of saying that he was outside the country during the demonstrations against the Shah of Iran, which began in 1977, and during the Iranian Revolution, which drove the shah from power in 1979. Zarif left the country in 1977, received his undergraduate degree from San Francisco State University in 1981, his master's in international relations from the University of Denver in 1984 and his doctorate from the University of Denver in 1988. Both of his children were born in the United States. The website of the Iranian Foreign Ministry, which Zarif runs, cannot even agree with itself on when he was born. The first sentence of his official biography, perhaps in a nod to the powers that be in Tehran, says Zarif was \"born to a religious traditional family in Tehran in 1959.\" Later on the same page, however, his date of birth is listed as January 8, 1960. And the Iranian Diplomacy website says he was born in in 1961. So he is 54, 55 or maybe even 56. Whichever, he is still considerably younger than his opposite number, Kerry, who is 71. The feds investigated him over his alleged role in controlling the Alavi Foundation, a charitable organization. The U.S. Justice Department said t",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Bob Barker returned to host \"The Price Is Right\" on Wednesday. Barker, 91, had retired as host in 2007.",
+    "context": {
+      "document": "For the first time in eight years, a TV legend returned to doing what he does best. Contestants told to \"come on down!\" on the April 1 edition of \"The Price Is Right\" encountered not host Drew Carey but another familiar face in charge of the proceedings. Instead, there was Bob Barker, who hosted the TV game show for 35 years before stepping down in 2007. Looking spry at 91, Barker handled the first price-guessing game of the show, the classic \"Lucky Seven,\" before turning hosting duties over to Carey, who finished up. Despite being away from the show for most of the past eight years, Barker didn't seem to miss a beat.",
+      "task": "summarization"
+    },
+    "human_score": 1.0,
+    "source": "halueval_summarization"
+  },
+  {
+    "metric": "faithfulness",
+    "prediction": "Host Drew Carey was replaced with Bob Barker, who took over hosting duties on \"The Price Is Right\" after an eight-year hiatus.",
+    "context": {
+      "document": "For the first time in eight years, a TV legend returned to doing what he does best. Contestants told to \"come on down!\" on the April 1 edition of \"The Price Is Right\" encountered not host Drew Carey but another familiar face in charge of the proceedings. Instead, there was Bob Barker, who hosted the TV game show for 35 years before stepping down in 2007. Looking spry at 91, Barker handled the first price-guessing game of the show, the classic \"Lucky Seven,\" before turning hosting duties over to Carey, who finished up. Despite being away from the show for most of the past eight years, Barker didn't seem to miss a beat.",
+      "task": "summarization"
+    },
+    "human_score": 0.0,
+    "source": "halueval_summarization"
+  }
+]

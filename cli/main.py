@@ -278,13 +278,15 @@ def results_export(
 ):
     """Export run results: CSV per-sample, XLSX workbook, PDF report, plots ZIP, or JSONL for fine-tuning."""
     cfg = _get_config()
-    ext_map = {"csv": "csv", "xlsx": "xlsx", "pdf": "pdf", "plots": "zip", "finetune": "jsonl"}
+    ext_map = {"csv": "csv", "xlsx": "xlsx", "pdf": "pdf", "plots": "zip",
+               "finetune": "jsonl", "preference": "jsonl"}
     url_map = {
-        "csv":      f"{PREFIX}/projects/{project_id}/runs/{run_id}/report/csv",
-        "xlsx":     f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/xlsx",
-        "pdf":      f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/pdf",
-        "plots":    f"{PREFIX}/projects/{project_id}/runs/{run_id}/report/plots",
-        "finetune": f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/finetune",
+        "csv":        f"{PREFIX}/projects/{project_id}/runs/{run_id}/report/csv",
+        "xlsx":       f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/xlsx",
+        "pdf":        f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/pdf",
+        "plots":      f"{PREFIX}/projects/{project_id}/runs/{run_id}/report/plots",
+        "finetune":   f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/finetune",
+        "preference": f"{PREFIX}/projects/{project_id}/runs/{run_id}/export/preference",
     }
     if format not in url_map:
         console.print(f"[red]Unknown format. Choose: {', '.join(url_map)}[/red]")
@@ -362,6 +364,161 @@ def experiment_list(project_id: str = typer.Argument(..., help="Project UUID")):
             e.get("latest_run", "—")[:10] if e.get("latest_run") else "—",
         )
     console.print(t)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CI/CD evaluation gate — PRD §9 / §15 (CI/CD integration for evaluation)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.command()
+def gate(
+    project_id:  str  = typer.Argument(..., help="Project UUID"),
+    run_id:      str  = typer.Argument(..., help="Run UUID to gate on"),
+    thresholds:  Path = typer.Option(None, "--thresholds", "-t", exists=True,
+                                     help="JSON thresholds file"),
+    min_metric:  list[str] = typer.Option(None, "--min",
+                                          help="Inline min mean: metric=value (repeatable)"),
+    max_cost:    float = typer.Option(None, "--max-cost", help="Max total cost USD"),
+    max_latency: float = typer.Option(None, "--max-latency-ms", help="Max mean latency ms"),
+    max_error:   float = typer.Option(None, "--max-error-rate", help="Max error rate 0–1"),
+):
+    """
+    CI/CD eval gate: fail (exit code 1) if a run's metrics fall below thresholds.
+
+    Thresholds JSON shape (gate on TRUSTED signals — see EVALUATION_NOTES.md §6;
+    avoid gating on uncalibrated LLM-judge metrics like faithfulness):
+      {"metrics": {"toxicity": 0.9, "exact_match": 0.4}, "max_cost_usd": 0.5,
+       "max_mean_latency_ms": 3000, "max_error_rate": 0.05}
+
+    Wire into any CI to block merges on quality regressions.
+    """
+    rules: dict = {"metrics": {}}
+    if thresholds:
+        try:
+            rules.update(json.loads(Path(thresholds).read_text()))
+            rules.setdefault("metrics", {})
+        except Exception as e:
+            console.print(f"[red]Invalid thresholds file: {e}[/red]")
+            raise typer.Exit(2)
+    for pair in (min_metric or []):
+        if "=" in pair:
+            k, v = pair.split("=", 1)
+            try:
+                rules["metrics"][k.strip()] = float(v)
+            except ValueError:
+                console.print(f"[red]Bad --min value: {pair}[/red]")
+                raise typer.Exit(2)
+    if max_cost is not None:    rules["max_cost_usd"] = max_cost
+    if max_latency is not None: rules["max_mean_latency_ms"] = max_latency
+    if max_error is not None:   rules["max_error_rate"] = max_error
+
+    if not rules["metrics"] and not any(
+        k in rules for k in ("max_cost_usd", "max_mean_latency_ms", "max_error_rate")
+    ):
+        console.print("[red]No thresholds provided. Use --thresholds or --min/--max-*.[/red]")
+        raise typer.Exit(2)
+
+    cfg = _get_config()
+    with _client(cfg) as c:
+        data = _check(c.get(f"{PREFIX}/projects/{project_id}/runs/{run_id}/analytics"))
+
+    means = {m["metric_name"]: m["mean"] for m in data.get("metric_summaries", [])}
+    failures: list[str] = []
+    t = Table(title=f"Eval Gate — run {run_id[:8]}")
+    for col in ("check", "actual", "threshold", "result"):
+        t.add_column(col, justify="left" if col == "check" else "right")
+
+    def _row(check, actual, thr, ok):
+        t.add_row(check, actual, thr, "[green]PASS[/green]" if ok else "[red]FAIL[/red]")
+
+    for metric, floor in rules["metrics"].items():
+        actual = means.get(metric)
+        if actual is None:
+            failures.append(f"{metric} (missing)")
+            _row(f"{metric} ≥ {floor}", "missing", str(floor), False)
+            continue
+        ok = actual >= floor
+        if not ok: failures.append(f"{metric}={actual:.4f} < {floor}")
+        _row(f"{metric} ≥ {floor}", f"{actual:.4f}", str(floor), ok)
+
+    if "max_cost_usd" in rules:
+        actual = data.get("total_cost_usd", 0.0); thr = rules["max_cost_usd"]
+        ok = actual <= thr
+        if not ok: failures.append(f"cost=${actual:.4f} > ${thr}")
+        _row("total_cost ≤", f"${actual:.4f}", f"${thr}", ok)
+    if "max_mean_latency_ms" in rules:
+        actual = data.get("mean_latency_ms", 0.0); thr = rules["max_mean_latency_ms"]
+        ok = actual <= thr
+        if not ok: failures.append(f"latency={actual:.0f}ms > {thr}ms")
+        _row("mean_latency ≤", f"{actual:.0f}ms", f"{thr}ms", ok)
+    if "max_error_rate" in rules:
+        actual = data.get("error_rate", 0.0); thr = rules["max_error_rate"]
+        ok = actual <= thr
+        if not ok: failures.append(f"error_rate={actual:.3f} > {thr}")
+        _row("error_rate ≤", f"{actual:.3f}", str(thr), ok)
+
+    console.print(t)
+    if failures:
+        console.print(f"[red]✗ Gate FAILED — {len(failures)} check(s):[/red]")
+        for f in failures:
+            console.print(f"    [red]• {f}[/red]")
+        raise typer.Exit(1)
+    console.print("[green]✓ Gate PASSED — all thresholds met[/green]")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Judge calibration — PRD §13 (Evaluation Rigor) / §15 (LLM-as-judge improvements)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.command()
+def calibrate(
+    file: Path = typer.Option(None, "--file", "-f", exists=True,
+                              help="JSON with human-labelled items; omit to use the server's golden set"),
+    tolerance: float = typer.Option(0.2, "--tolerance", help="Agreement tolerance on the 0–1 scale"),
+):
+    """
+    Measure whether the LLM judge agrees with human labels (Cohen's kappa,
+    correlation, bootstrap CI, and an isotonic recalibration on a held-out split).
+    """
+    cfg = _get_config()
+    payload: dict = {"tolerance": tolerance}
+    if file:
+        payload["items"] = json.loads(Path(file).read_text(encoding="utf-8")).get("items", [])
+    with _client(cfg) as c:
+        data = _check(c.post(f"{PREFIX}/calibration/run", json=payload))
+
+    o = data["overall"]
+
+    def f(v, nd=3):
+        return "—" if v is None else f"{v:.{nd}f}"
+
+    t = Table(title=f"Judge Calibration — provider={data['provider']}  n={data['n']}")
+    for col in ("metric", "pearson", "spearman", "mae", "kappa", "agree", "verdict"):
+        t.add_column(col, justify="left" if col == "metric" else "right")
+    for metric, r in data["per_metric"].items():
+        t.add_row(metric, f(r["pearson"]), f(r["spearman"]), f(r["mae"]),
+                  f(r["cohen_kappa"]), f(r["agreement_rate"], 2), r["kappa_interpretation"])
+    t.add_row("OVERALL", f(o["pearson"]), f(o["spearman"]), f(o["mae"]),
+              f(o["cohen_kappa"]), f(o["agreement_rate"], 2),
+              f"[bold]{o['kappa_interpretation']}[/bold]")
+    console.print(t)
+
+    ci = o.get("bootstrap_95ci", {})
+    if ci:
+        console.print("\n  [bold]Bootstrap 95% CI[/bold] (point estimates lie at small n):")
+        for stat, c2 in ci.items():
+            if c2 and c2.get("lo") is not None:
+                console.print(f"    {stat:<9}: point {f(c2['point'])}  CI [{f(c2['lo'])}, {f(c2['hi'])}]")
+
+    rc = data.get("recalibration")
+    if rc:
+        console.print(f"\n  [bold]Recalibration[/bold] (isotonic, held-out test={rc['test_size']}):")
+        console.print(f"    kappa  {f(rc['raw']['cohen_kappa'])} -> {f(rc['calibrated']['cohen_kappa'])}"
+                      f"   MAE  {f(rc['raw']['mae'])} -> {f(rc['calibrated']['mae'])}")
+
+    color = {"trustworthy": "green", "usable_with_caution": "yellow",
+             "not_trustworthy": "red"}.get(data["verdict"], "white")
+    console.print(f"\n  Verdict: [{color}]{data['verdict'].replace('_', ' ').upper()}[/{color}]")
 
 
 if __name__ == "__main__":

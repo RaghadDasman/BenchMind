@@ -142,8 +142,8 @@ async def generate_from_domain(
     count: int = 50,
     difficulty: str = "mixed",
     task_type: str = "OPEN_QA",
-    generator_model: str = "gpt-4o-mini",
-    provider: str = "openai",
+    generator_model: str = "llama-3.3-70b-versatile",   # free Groq by default
+    provider: str = "groq",
     instructions: str = "",
     min_quality: int = 3,
 ) -> dict[str, Any]:
@@ -176,6 +176,7 @@ async def generate_from_domain(
 
     # Step 2: Quality rating (LLM-as-annotator)
     scores: list[int] = []
+    rate_resp: dict = {}
     try:
         pairs_text = json.dumps(
             [{"q": p.get("input", ""), "a": p.get("expected_output", "")} for p in pairs],
@@ -217,20 +218,25 @@ async def generate_from_domain(
         })
 
     mean_q = (sum(scores) / len(scores)) if scores else 0.0
+    # REAL cost from the pricing table (generation + rating calls), not a fixed multiplier.
+    from app.services.cost import compute_cost
+    tin = resp.get("input_tokens", 0) + rate_resp.get("input_tokens", 0)
+    tout = resp.get("output_tokens", 0) + rate_resp.get("output_tokens", 0)
     return {
         "rows":           rows,
         "rows_generated": rows_generated,
         "rows_kept":      len(rows),
         "mean_quality":   round(mean_q, 2),
-        "cost_estimate":  round((resp.get("input_tokens", 0) + resp.get("output_tokens", 0)) * 0.0000002, 5),
+        "cost_usd":       round(compute_cost(provider, generator_model, tin, tout), 6),
+        "total_tokens":   tin + tout,
     }
 
 
 async def generate_from_documents(
     documents: list[dict],            # [{filename, content}, ...]
     questions_per_doc: int = 15,
-    generator_model: str = "gpt-4o-mini",
-    provider: str = "openai",
+    generator_model: str = "llama-3.3-70b-versatile",   # free Groq by default
+    provider: str = "groq",
     min_quality: int = 3,
 ) -> dict[str, Any]:
     """

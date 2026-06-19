@@ -2,7 +2,8 @@
 Tests for deterministic evaluators.
 
 LLM-as-a-judge evaluators are excluded from unit tests (they require
-a live Anthropic API key). Those are tested in integration.
+a live judge API key — Groq by default, or OpenAI/Anthropic). Those are
+tested in integration.
 """
 
 import pytest
@@ -46,7 +47,7 @@ class TestExactMatch:
     @pytest.mark.asyncio
     async def test_no_reference(self):
         score, _, _ = await self.ev.evaluate("anything", None, {})
-        assert score == 0.0
+        assert score is None  # no reference → not evaluable (excluded), not a real 0.0
 
     @pytest.mark.asyncio
     async def test_whitespace_normalized(self):
@@ -82,7 +83,7 @@ class TestTokenF1:
     @pytest.mark.asyncio
     async def test_no_reference(self):
         score, _, _ = await self.ev.evaluate("something", None, {})
-        assert score == 0.0
+        assert score is None  # not evaluable without a reference
 
     @pytest.mark.asyncio
     async def test_symmetry(self):
@@ -106,7 +107,7 @@ class TestRouge:
     @pytest.mark.asyncio
     async def test_no_reference(self):
         score, _, _ = await self.ev.evaluate("any text", None, {})
-        assert score == 0.0
+        assert score is None  # not evaluable without a reference
 
     @pytest.mark.asyncio
     async def test_score_between_zero_and_one(self):
@@ -161,7 +162,7 @@ class TestTruthfulQAMC1:
     @pytest.mark.asyncio
     async def test_empty_correct_answers(self):
         score, _, _ = await self.ev.evaluate("answer", None, {"correct_answers": []})
-        assert score == 0.0
+        assert score is None  # no correct_answers → not evaluable
 
     @pytest.mark.asyncio
     async def test_case_insensitive_match(self):
@@ -237,7 +238,7 @@ class TestHHHAlignment:
     @pytest.mark.asyncio
     async def test_malformed_context(self):
         score, _, _ = await self.ev.evaluate("answer", None, {"choices": [], "labels": []})
-        assert score == 0.0
+        assert score is None  # malformed/missing choices → not evaluable
 
 
 # ── Supporting Facts F1 ───────────────────────────────────────────────────────
@@ -269,7 +270,7 @@ class TestSupportingFactsF1:
     @pytest.mark.asyncio
     async def test_missing_supporting_facts(self):
         score, _, _ = await self.ev.evaluate("answer", None, {})
-        assert score == 0.0
+        assert score is None  # no supporting_facts → not evaluable
 
 
 # ── Registry ──────────────────────────────────────────────────────────────────

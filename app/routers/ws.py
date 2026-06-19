@@ -42,19 +42,25 @@ async def run_progress_ws(
         await websocket.close(code=4001, reason="Missing token")
         return
     try:
-        decode_access_token(token)
+        payload = decode_access_token(token)
     except ValueError:
         await websocket.close(code=4003, reason="Invalid token")
         return
+    workspace_id = payload.get("workspace_id")
 
     await websocket.accept()
 
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
+    from app.database import AsyncSessionLocal
+    from sqlalchemy import text as _text
 
     try:
         while True:
-            async with Session() as db:
+            async with AsyncSessionLocal() as db:
+                if workspace_id:   # set RLS context so this scoped read is allowed
+                    await db.execute(
+                        _text("SELECT set_config('app.workspace_id', :w, true)"),
+                        {"w": str(workspace_id)},
+                    )
                 run: EvaluationRun | None = await db.get(EvaluationRun, run_id)
 
             if not run:
@@ -92,7 +98,6 @@ async def run_progress_ws(
         except Exception:
             pass
     finally:
-        await engine.dispose()
         try:
             await websocket.close()
         except Exception:

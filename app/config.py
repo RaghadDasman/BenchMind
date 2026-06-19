@@ -12,6 +12,19 @@ class Settings(BaseSettings):
     debug: bool = False
     api_prefix: str = "/api/v1"
 
+    # ── CORS (browser frontend integration) ────────────────────────────────
+    # Comma-separated allowed origins. In debug mode all origins are allowed;
+    # in production the API only accepts these. Set CORS_ORIGINS in .env to your
+    # deployed frontend URL(s), e.g. CORS_ORIGINS=https://app.example.com
+    cors_origins: str = (
+        "http://localhost:3000,http://localhost:5173,"
+        "http://localhost:8000,http://127.0.0.1:8000"
+    )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
     # ── Database ──────────────────────────────────────────────────────────────
     database_url: str = "postgresql+asyncpg://benchmind:benchmind@127.0.0.1:55432/benchmind"
     database_pool_size: int = 20
@@ -42,9 +55,18 @@ class Settings(BaseSettings):
     evaluation_timeout_seconds: int = 60
     # Judge provider: "groq" (free) | "anthropic" | "openai" | "mock"
     llm_judge_provider: str = "groq"
-    # Judge model for Groq: llama-3.1-8b-instant (free, fast)
-    # Judge model for Anthropic: claude-haiku-4-5-20251001
-    llm_judge_model: str = "llama-3.1-8b-instant"
+    # Judge model. Default = llama-3.3-70b-versatile: on REAL human-labelled data
+    # (HH-RLHF) it agreed with human preference 0.73 vs the 8B's 0.54 (~chance) —
+    # near the ~0.65-0.70 human-agreement ceiling. Quality matters more than speed
+    # for a JUDGE. Trade-off: slower + tighter free-tier rate limits than 8B; set
+    # LLM_JUDGE_MODEL=llama-3.1-8b-instant to revert if you hit rate limits.
+    llm_judge_model: str = "llama-3.3-70b-versatile"
+    # ── Judge self-consistency (PRD §15 LLM-as-judge improvements) ──────────
+    # Sample the judge N times and aggregate (median) to reduce the variance of a
+    # small/cheap judge. 1 = single deterministic call (default; zero extra cost).
+    # >1 multiplies judge calls — opt in when accuracy matters more than cost.
+    judge_self_consistency_samples: int = 1
+    judge_sample_temperature: float = 0.7   # temperature for the extra samples
 
     # ── Embedding ─────────────────────────────────────────────────────────────
     embedding_provider: str = "sentence_transformers"
@@ -52,6 +74,11 @@ class Settings(BaseSettings):
 
     # ── Cost tracking ─────────────────────────────────────────────────────────
     cost_tracking_enabled: bool = True
+    # Efficiency-SCORE normalization ceilings (the 0–1 latency_score / cost_efficiency
+    # hit 0.0 at/above these). Lower them for cheap/fast providers (e.g. Groq) so
+    # the scores stay discriminative instead of saturating at ~1.0.
+    latency_ceiling_ms: int = 10_000
+    cost_ceiling_usd: float = 0.10
 
     @field_validator("debug", mode="before")
     @classmethod

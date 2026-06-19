@@ -111,6 +111,8 @@ class DatasetResponse(TimestampMixin):
     row_count: int
     is_imported: bool
     import_error: str | None
+    parent_id: uuid.UUID | None = None
+    version: int = 1
 
     model_config = {"from_attributes": True}
 
@@ -201,6 +203,7 @@ class ModelConfigCreate(BaseModel):
     api_key_ref: str | None = None
     base_url: str | None = None
     extra_params: dict = Field(default_factory=dict)
+    seed: int | None = Field(default=None, description="Deterministic seed (OpenAI/Groq). Anthropic ignores it.")
 
 
 class ModelConfigResponse(BaseModel):
@@ -214,6 +217,9 @@ class ModelConfigResponse(BaseModel):
     base_url: str | None
     extra_params: dict
     is_active: bool
+    seed: int | None = None
+    parent_id: uuid.UUID | None = None
+    version: int = 1
     created_at: datetime
 
 

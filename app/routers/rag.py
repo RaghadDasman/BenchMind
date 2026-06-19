@@ -27,6 +27,7 @@ import itertools
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text, func
 
@@ -92,31 +93,39 @@ async def list_collections(db: AsyncSession = Depends(get_db_with_rls)):
     return {"items": result, "total": len(result)}
 
 
+class AddDocumentRequest(BaseModel):
+    """Body for adding a single plain-text document to a collection."""
+    filename: str
+    content: str = ""
+    metadata: dict = Field(default_factory=dict)
+
+
 @collections_router.post(
     "/{collection_id}/documents", status_code=201,
     dependencies=[Depends(require_member_or_above)]
 )
 async def add_document(
     collection_id: uuid.UUID,
-    body: dict,
+    body: AddDocumentRequest,
     db: AsyncSession = Depends(get_db_with_rls),
 ):
     """
     Add a single document to a collection.
     Body: {filename: str, content: str (plain text)}
+    A missing/invalid field now yields a clean 422 (FastAPI validation) instead
+    of an unhandled KeyError → 500.
     """
     coll = await db.get(DocumentCollection, collection_id)
     if not coll:
         raise NotFoundError("DocumentCollection not found")
 
-    content = body.get("content", "")
     doc = Document(
         id=uuid.uuid4(),
         collection_id=collection_id,
-        filename=body["filename"],
-        content=content,
-        char_count=len(content),
-        metadata_=body.get("metadata", {}),
+        filename=body.filename,
+        content=body.content,
+        char_count=len(body.content),
+        metadata_=body.metadata,
     )
     db.add(doc)
     await db.commit()
@@ -319,7 +328,7 @@ async def launch_rag_comparison(
         # Enqueue Celery task
         task = celery_app.send_task(
             "run_evaluation_pipeline",
-            kwargs={"run_id": str(run.id)},
+            kwargs={"run_id": str(run.id), "workspace_id": str(workspace_id)},
         )
         run.celery_task_id = task.id
         launched_runs.append({

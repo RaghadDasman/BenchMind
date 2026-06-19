@@ -12,18 +12,26 @@ from app.evaluators.registry import LLMJudgeEvaluator
 
 class AnswerRelevanceEvaluator(LLMJudgeEvaluator):
     metric_name = "answer_relevance"
+    # Prometheus-style: explicit score RUBRIC + a reference answer for comparison.
     system_prompt = (
-        "You are an expert evaluator. Score how directly and completely "
-        "the response answers the given question. "
-        "0.0 = completely irrelevant, 1.0 = perfectly relevant. "
-        "End with \'Score: X.X\'."
+        "You are a strict expert evaluator scoring how directly and completely a "
+        "RESPONSE answers a QUESTION. Output a CONTINUOUS score from 0.00 to 1.00 "
+        "to TWO DECIMALS — the levels below are only reference ANCHORS; choose any "
+        "value in between (e.g. 0.15, 0.4, 0.65, 0.85) that reflects the exact degree:\n"
+        "  ~1.0 = fully and directly answers every part of the question\n"
+        "  ~0.5 = partially answers (addresses some parts, or is vague/incomplete)\n"
+        "  ~0.0 = off-topic / does not address the question at all\n"
+        "Judge ONLY relevance to the question, not factual correctness or style. "
+        "If a reference answer is given, use it as an example of a fully-relevant "
+        "answer. Do NOT round to 0/0.5/1 — give the precise value. End with 'Score: 0.XX'."
     )
 
     def _build_user_prompt(self, prediction, reference, context):
-        # The question is the model\'s input; retrieve from context
         question = context.get("question") or context.get("input", "")
+        ref = (reference or "").strip()
+        ref_block = f"\nReference answer (example of a fully-relevant answer):\n{ref}\n" if ref else ""
         return (
-            f"Question: {question}\n\n"
-            f"Response: {prediction}\n\n"
-            "Score relevance:"
+            f"Question:\n{question}\n{ref_block}\n"
+            f"Response to score:\n{prediction}\n\n"
+            "Score relevance (end with 'Score: X.X'):"
         )

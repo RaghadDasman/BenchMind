@@ -48,7 +48,7 @@ python scripts/see_results.py
    (exact match → 1.0, partial → mid, wrong → low). This proves the metric engine works.
 3. **LLM-judge metrics** — runs if you have an API key, otherwise tells you how to enable
 4. **RAG retrieval** — confirms the RAG service loads
-5. **Benchmark results** — sample model comparison table (claude-haiku vs gpt-4o)
+5. **Benchmark results** — real model comparison table (Groq llama-3.1-8b vs llama-3.3-70b vs mock)
 
 This is the fastest way to confirm the core logic is sound.
 
@@ -116,7 +116,7 @@ $env:PYTHONPATH = "."
 python -m alembic upgrade head
 ```
 
-Expected output: migrations 0001 → 0006 applied successfully.
+Expected output: migrations 0001 → 0011 applied successfully (0011 is the head).
 
 #### Step 4 — Start the API server
 
@@ -167,7 +167,7 @@ docker compose ps
 docker compose exec api alembic upgrade head
 ```
 
-This creates all 19 tables and installs Row-Level Security. Applies migrations 0001→0006.
+This creates all 18 tables and installs Row-Level Security. Applies migrations 0001→0011.
 
 ---
 

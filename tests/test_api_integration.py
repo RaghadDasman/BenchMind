@@ -23,7 +23,7 @@ from app.core.security import create_access_token, hash_password
 from app.database import get_db
 from app.main import app
 from app.middleware.auth import get_db_with_rls
-from app.models import UserRole
+from app.models import UserRole, DocumentCollection
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -469,3 +469,57 @@ async def test_login_rate_limit_returns_429():
             limiter._storage.reset()
         except Exception:
             pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SECTION: Document upload — regression for the E2E-found 500
+# (POST /document-collections/{id}/documents used `body["filename"]` on an
+#  untyped dict → unhandled KeyError → 500 on a missing field. Now a Pydantic
+#  model validates the body → clean 422. These lock that contract.)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _collection_obj():
+    col = MagicMock()
+    col.id = uuid.uuid4()
+    col.workspace_id = _WS_ID
+    col.name = "col"
+    return col
+
+
+@pytest.mark.asyncio
+async def test_add_document_missing_filename_returns_422():
+    token = _valid_token()
+    session = _make_session()
+    app.dependency_overrides[get_db_with_rls] = _override_db(session)
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            c.headers["Authorization"] = f"Bearer {token}"
+            resp = await c.post(
+                f"{BASE}/document-collections/{uuid.uuid4()}/documents",
+                json={"content": "no filename provided"},
+            )
+            # must be a clean validation error, NOT a 500
+            assert resp.status_code == 422
+    finally:
+        app.dependency_overrides.pop(get_db_with_rls, None)
+
+
+@pytest.mark.asyncio
+async def test_add_document_valid_returns_201():
+    token = _valid_token()
+    col = _collection_obj()
+    session = _make_session(get_map={DocumentCollection: col})
+    app.dependency_overrides[get_db_with_rls] = _override_db(session)
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            c.headers["Authorization"] = f"Bearer {token}"
+            resp = await c.post(
+                f"{BASE}/document-collections/{col.id}/documents",
+                json={"filename": "d.txt", "content": "hello world"},
+            )
+            assert resp.status_code == 201
+            body = resp.json()
+            assert body["filename"] == "d.txt"
+            assert body["char_count"] == len("hello world")
+    finally:
+        app.dependency_overrides.pop(get_db_with_rls, None)

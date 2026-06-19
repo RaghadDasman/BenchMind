@@ -214,7 +214,10 @@ class RAGService:
         retriever = index.as_retriever(similarity_top_k=self.top_k)
         nodes     = retriever.retrieve(query)
         scores    = [round(n.get_score() or 0.0, 4) for n in nodes]
-        distances = [round(1.0 - s, 4) for s in scores]
+        # distance = 1 - similarity, clamped to [0,1] (some retrievers return
+        # similarities outside [0,1]; without clamping the distance could be
+        # negative or >1, which is not a real distance).
+        distances = [round(min(1.0, max(0.0, 1.0 - s)), 4) for s in scores]
         avg       = round(sum(scores) / len(scores), 3) if scores else 0.0
         quality   = self._retrieval_quality(scores)
 

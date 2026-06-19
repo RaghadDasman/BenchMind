@@ -62,6 +62,7 @@ class TaskType(str, enum.Enum):
     classification        = "CLASSIFICATION"        # label prediction tasks
     instruction_following = "INSTRUCTION_FOLLOWING" # instruction-following evals
     multi_turn            = "MULTI_TURN"            # conversational / multi-turn
+    tool_usage            = "TOOL_USAGE"            # tool/agent function-calling evals (migration 0009)
 
 
 class RunStatus(str, enum.Enum):
@@ -190,13 +191,20 @@ class Dataset(Base):
     row_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_imported: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     import_error: Mapped[str | None] = mapped_column(Text)
+    # ── PRD §9 Advanced: dataset versioning (migration 0009) ─────────────
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.id", ondelete="SET NULL"))
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     project: Mapped["Project"] = relationship("Project", back_populates="datasets")
+    parent: Mapped["Dataset | None"] = relationship("Dataset", remote_side="Dataset.id")
     rows: Mapped[list["DataRow"]] = relationship("DataRow", back_populates="dataset", cascade="all, delete-orphan")
 
-    __table_args__ = (Index("ix_datasets_project_id", "project_id"),)
+    __table_args__ = (
+        Index("ix_datasets_project_id", "project_id"),
+        Index("ix_datasets_name_version", "project_id", "name", "version"),
+    )
 
 
 class DataRow(Base):
@@ -268,18 +276,29 @@ class ModelConfiguration(Base):
     base_url: Mapped[str | None] = mapped_column(Text)
     extra_params: Mapped[dict] = mapped_column(JSONB, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # ── PRD §7.3: Reproducibility — deterministic seed (migration 0009) ──
+    # Passed to providers that support it (OpenAI / Groq). Anthropic ignores
+    # it (no seed param) — determinism there relies on temperature=0.
+    seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # ── PRD §7.2: RAG configuration fields (migration 0002) ──────────────
     rag_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     rag_top_k: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     rag_chunk_size: Mapped[int] = mapped_column(Integer, default=512, nullable=False)
     chunk_overlap: Mapped[int] = mapped_column(Integer, default=64, nullable=False)
     embedding_model: Mapped[str | None] = mapped_column(String(255), default="BAAI/bge-small-en-v1.5")
+    # ── PRD §9 Advanced: model-config versioning (migration 0009) ────────
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("model_configurations.id", ondelete="SET NULL"))
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     workspace: Mapped["Workspace"] = relationship("Workspace", back_populates="model_configs")
+    parent: Mapped["ModelConfiguration | None"] = relationship("ModelConfiguration", remote_side="ModelConfiguration.id")
     eval_runs: Mapped[list["EvaluationRun"]] = relationship("EvaluationRun", back_populates="model_config")
 
-    __table_args__ = (Index("ix_model_configurations_workspace_id", "workspace_id"),)
+    __table_args__ = (
+        Index("ix_model_configurations_workspace_id", "workspace_id"),
+        Index("ix_model_configurations_name_version", "workspace_id", "name", "version"),
+    )
 
 
 class ModelPricingConfig(Base):

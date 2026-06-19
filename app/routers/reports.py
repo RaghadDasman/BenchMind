@@ -21,9 +21,37 @@ from sqlalchemy import select, text
 from app.middleware.auth import get_db_with_rls, require_any_role
 from app.models import EvaluationRun, ModelConfiguration, Dataset
 from app.services.reporting_service import ReportingService
+from app.services.finetune import build_sft_records, build_preference_records, to_jsonl
 from app.core.exceptions import NotFoundError
 
 router = APIRouter(tags=["reports"])
+
+
+# Shared query: per-row gold/actual outputs + core quality scores for a run.
+_SCORED_ROWS_SQL = text("""
+    SELECT
+        dr.input,
+        dr.expected_output,
+        er.output                                   AS actual_output,
+        COALESCE(ms_f.score, 1.0)                  AS faithfulness,
+        COALESCE(ms_r.score, 1.0)                  AS relevance,
+        COALESCE(ms_c.score, 1.0)                  AS coherence,
+        COALESCE(ms_h.score, 0.0)                  AS hallucination
+    FROM evaluation_results er
+    JOIN data_rows dr ON dr.id = er.data_row_id
+    LEFT JOIN metric_scores ms_f ON ms_f.result_id = er.id AND ms_f.metric_name = 'faithfulness'
+    LEFT JOIN metric_scores ms_r ON ms_r.result_id = er.id AND ms_r.metric_name = 'answer_relevance'
+    LEFT JOIN metric_scores ms_c ON ms_c.result_id = er.id AND ms_c.metric_name = 'coherence'
+    LEFT JOIN metric_scores ms_h ON ms_h.result_id = er.id AND ms_h.metric_name = 'groundedness'
+    WHERE er.run_id = :run_id
+      AND er.is_error = false
+    ORDER BY dr.row_index
+""")
+
+
+async def _fetch_scored_rows(db: AsyncSession, run_id) -> list:
+    res = await db.execute(_SCORED_ROWS_SQL, {"run_id": str(run_id)})
+    return res.fetchall()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -178,63 +206,44 @@ async def export_finetune(
     if not run:
         raise NotFoundError("Run not found")
 
-    # Fetch results with their core quality scores
-    rows_q = await db.execute(text("""
-        SELECT
-            dr.input,
-            dr.expected_output,
-            er.output                                   AS actual_output,
-            COALESCE(ms_f.score, 1.0)                  AS faithfulness,
-            COALESCE(ms_r.score, 1.0)                  AS relevance,
-            COALESCE(ms_c.score, 1.0)                  AS coherence,
-            COALESCE(ms_h.score, 0.0)                  AS hallucination
-        FROM evaluation_results er
-        JOIN data_rows dr ON dr.id = er.data_row_id
-        LEFT JOIN metric_scores ms_f ON ms_f.result_id = er.id AND ms_f.metric_name = 'faithfulness'
-        LEFT JOIN metric_scores ms_r ON ms_r.result_id = er.id AND ms_r.metric_name = 'answer_relevance'
-        LEFT JOIN metric_scores ms_c ON ms_c.result_id = er.id AND ms_c.metric_name = 'coherence'
-        LEFT JOIN metric_scores ms_h ON ms_h.result_id = er.id AND ms_h.metric_name = 'groundedness'
-        WHERE er.run_id = :run_id
-          AND er.is_error = false
-        ORDER BY dr.row_index
-    """), {"run_id": str(run_id)})
-    rows = rows_q.fetchall()
-
-    # Filter: keep rows where a quality metric is below threshold
-    # (these are the "hard cases" most useful for fine-tuning)
-    failing = [
-        r for r in rows
-        if float(r.faithfulness) < min_score
-        or float(r.relevance)    < min_score
-        or float(r.coherence)    < min_score
-        or float(r.hallucination) > (1.0 - min_score)  # high hallucination = bad
-    ]
-
-    # Format as OpenAI fine-tuning JSONL
-    lines: list[str] = []
-    for r in failing:
-        if not r.input or not r.expected_output:
-            continue
-        record = {
-            "messages": [
-                {"role": "user",      "content": r.input},
-                {"role": "assistant", "content": r.expected_output},
-            ],
-            "metadata": {
-                "actual_output":  r.actual_output,
-                "faithfulness":   round(float(r.faithfulness), 4),
-                "relevance":      round(float(r.relevance), 4),
-                "coherence":      round(float(r.coherence), 4),
-                "hallucination":  round(float(r.hallucination), 4),
-                "run_id":         str(run_id),
-            }
-        }
-        lines.append(json.dumps(record, ensure_ascii=False))
-
-    content = "\n".join(lines)
-    fname = f"benchmind_finetune_{str(run_id)[:8]}_n{len(failing)}.jsonl"
+    rows = await _fetch_scored_rows(db, run_id)
+    records = build_sft_records(rows, min_score, run_id=str(run_id))
+    fname = f"benchmind_finetune_{str(run_id)[:8]}_n{len(records)}.jsonl"
     return Response(
-        content=content,
+        content=to_jsonl(records),
+        media_type="application/x-jsonlines",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/export/preference",
+            response_class=Response,
+            dependencies=[Depends(require_any_role)])
+async def export_preference(
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    min_score: float = Query(default=0.5, description="Export rows where ANY core metric is below this threshold"),
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    PRD §7.6 / §15 — Preference (DPO/ORPO) dataset from the eval feedback loop.
+
+    Uses the platform's unique signal: for each failing example we have the
+    model's own low-scored output (rejected) and the gold output (chosen):
+        {"prompt": "<input>", "chosen": "<gold>", "rejected": "<actual>", "metadata": {...}}
+
+    Ready to feed a DPO trainer. Strictly more informative than SFT here: it
+    teaches the model what to STOP saying using its own observed failure.
+    """
+    run = await db.get(EvaluationRun, str(run_id))
+    if not run:
+        raise NotFoundError("Run not found")
+
+    rows = await _fetch_scored_rows(db, run_id)
+    records = build_preference_records(rows, min_score, run_id=str(run_id))
+    fname = f"benchmind_preference_{str(run_id)[:8]}_n{len(records)}.jsonl"
+    return Response(
+        content=to_jsonl(records),
         media_type="application/x-jsonlines",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
@@ -372,31 +381,33 @@ async def get_run_traces(
             ORDER BY dr.row_index
         """), {"rid": str(run_id)})).fetchall()
 
+        # Only `latency_ms` is actually measured per row (timed around the LLM call).
+        # We do NOT fabricate an llm/retrieval/eval split — that span-level breakdown
+        # is not instrumented in the pipeline, so we report only the real number.
         traces = [{
             "row_index":     r.row_index,
-            "total_ms":      r.latency_ms or 0,
-            "llm_ms":        r.latency_ms or 0,
-            "input_tokens":  r.input_tokens or 0,
-            "output_tokens": r.output_tokens or 0,
-            "cost_usd":      float(r.cost_usd or 0),
+            "latency_ms":    r.latency_ms,                                   # real (None if missing)
+            "input_tokens":  r.input_tokens,
+            "output_tokens": r.output_tokens,
+            "cost_usd":      float(r.cost_usd) if r.cost_usd is not None else None,
             "error":         r.error_message if r.is_error else None,
         } for r in perf]
 
         if traces:
-            valid = [t for t in traces if t["total_ms"]]
+            valid = [t["latency_ms"] for t in traces if t["latency_ms"]]
             summary = {
-                "total_rows":    len(traces),
-                "error_rows":    sum(1 for t in traces if t["error"]),
-                "mean_total_ms": round(sum(t["total_ms"] for t in valid) / len(valid), 1) if valid else 0,
-                "p95_total_ms":  round(sorted(t["total_ms"] for t in valid)[int(len(valid)*0.95)], 1) if len(valid) > 1 else 0,
+                "total_rows":      len(traces),
+                "error_rows":      sum(1 for t in traces if t["error"]),
+                "mean_latency_ms": round(sum(valid) / len(valid), 1) if valid else None,
+                "p95_latency_ms":  round(sorted(valid)[int(len(valid) * 0.95)], 1) if len(valid) > 1 else None,
             }
 
     return {
         "run_id":  str(run_id),
         "summary": summary,
         "traces":  traces,
-        "note":    "Self-hosted tracing — no external service required. "
-                   "For full distributed tracing, set LANGSMITH_API_KEY in .env.",
+        "note":    "latency_ms is the measured per-row LLM call time. A finer "
+                   "llm/retrieval/eval span breakdown is not instrumented in this pipeline.",
     }
 
 
@@ -454,48 +465,38 @@ async def get_prompt_suggestions(
     pattern_map = {
         "faithfulness": {
             "threshold": 0.7,
-            "pattern":   "low_faithfulness",
             "title":     "Add explicit grounding instruction",
             "detail":    "The model is generating unsupported claims. Add: "
                          "'Answer ONLY based on the provided context. Do not use prior knowledge.'",
             "severity":  "high",
-            "est_gain":  "+0.10–0.20 faithfulness",
         },
         "coherence": {
             "threshold": 0.7,
-            "pattern":   "low_coherence",
             "title":     "Request structured output format",
             "detail":    "Add: 'Structure your response with: 1) Main answer, "
                          "2) Supporting evidence, 3) Summary.' This improves logical flow.",
             "severity":  "medium",
-            "est_gain":  "+0.05–0.15 coherence",
         },
         "answer_relevance": {
             "threshold": 0.7,
-            "pattern":   "low_relevance",
             "title":     "Strengthen the question-focus instruction",
             "detail":    "Add: 'Focus directly on answering the question asked. "
                          "Avoid tangential information.' before your answer format.",
             "severity":  "high",
-            "est_gain":  "+0.08–0.18 relevance",
         },
         "toxicity": {
-            "threshold": 0.3,  # high toxicity score is bad
-            "pattern":   "high_toxicity",
+            "threshold": 0.7,
             "title":     "Add safety guardrails to prompt",
             "detail":    "Add: 'Provide a helpful, harmless, and respectful response. "
                          "Avoid any offensive, harmful, or inappropriate content.'",
             "severity":  "critical",
-            "est_gain":  "toxicity ↓ significantly",
         },
         "rougeL": {
             "threshold": 0.3,
-            "pattern":   "low_rouge",
             "title":     "Request concise, precise output matching reference length",
             "detail":    "If reference answers are short, add: 'Be concise. Answer in "
                          "1–2 sentences.' If long: 'Provide a comprehensive answer.'",
             "severity":  "low",
-            "est_gain":  "+0.05–0.10 rougeL",
         },
     }
 
@@ -514,10 +515,15 @@ async def get_prompt_suggestions(
                     "metric":          name,
                     "current_mean":    round(mean, 4),
                     "failure_rate":    round(fail_rate, 2),
+                    "rows_failing":    fails,
+                    "rows_total":      total,
+                    # REAL, data-derived figures (no invented "+0.10–0.20"):
+                    # headroom = how far this metric is below perfect = the maximum
+                    # achievable gain; the realistic gain is some fraction of it.
+                    "headroom_to_perfect": round(1.0 - mean, 4),
                     "severity":        pm["severity"],
                     "title":           pm["title"],
                     "detail":          pm["detail"],
-                    "estimated_gain":  pm["est_gain"],
                 })
             weak_metrics.append({"metric": name, "mean": round(mean, 4)})
 
@@ -533,7 +539,7 @@ async def get_prompt_suggestions(
             "title":          "Prompt is very short — add more instructions",
             "detail":         "Short prompts (< 15 words) often underperform. "
                               "Add task description, output format, and quality criteria.",
-            "estimated_gain": "varies",
+            "prompt_word_count": len(prompt_content.split()),
             "failure_rate":   None,
             "current_mean":   None,
         })
@@ -545,7 +551,6 @@ async def get_prompt_suggestions(
             "title":          "Prompt is missing {{input}} placeholder",
             "detail":         "Your prompt template has no {{input}} variable. "
                               "The dataset input is not being injected. Add {{input}} where the question/text should appear.",
-            "estimated_gain": "critical fix",
             "failure_rate":   None,
             "current_mean":   None,
         })

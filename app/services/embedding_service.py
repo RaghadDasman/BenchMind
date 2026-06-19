@@ -69,9 +69,9 @@ class EmbeddingSimilarityEvaluator(BaseEvaluator):
         context:    dict[str, Any],
     ) -> tuple[float, str | None, dict]:
         if not reference:
-            return 0.0, "no reference provided", {}
+            return None, "not evaluable (no reference provided)", {}
         if not prediction:
-            return 0.0, "empty prediction", {}
+            return None, "not evaluable (empty prediction)", {}
         try:
             score = round(_embedding_svc.similarity(prediction, reference), 4)
             label = (

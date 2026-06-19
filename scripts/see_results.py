@@ -8,7 +8,7 @@ Run this FIRST to see each piece of the backend produce real output.
  
 What it shows:
   1. Dataset loading      — reads the 7 benchmark datasets, prints row counts
-  2. Rule-based metrics   — runs 13 evaluators with NO API key, prints scores
+  2. Rule-based metrics   — runs the rule-based evaluators with NO API key, prints scores
   3. LLM-judge metrics    — runs IF OPENAI_API_KEY / ANTHROPIC_API_KEY is set
   4. RAG retrieval        — builds a vector index and retrieves (if deps installed)
   5. Report generation    — builds a benchmark comparison report
@@ -182,7 +182,7 @@ async def show_llm_judge():
         print(f"  {B}{ev.metric_name:22}{X} {fmt(scores[0]):>16}   {fmt(scores[1]):>14}")
 
     print(f"\n  {D}Faithful answer should be GREEN (≥0.7), hallucinated should be RED (≤0.4).{X}")
-    info("All 13 LLM-judge metrics use this same pipeline.")
+    info("All LLM-judge metrics use this same pipeline.")
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -201,7 +201,7 @@ async def show_rag():
     # ── Sample knowledge base (4 paragraphs) ─────────────────────────────
     paragraphs = [
         "BenchMind is an LLM evaluation platform that benchmarks AI models "
-        "across 26 metrics including faithfulness, coherence, and toxicity. "
+        "across dozens of metrics including faithfulness, coherence, and toxicity. "
         "It supports OpenAI, Anthropic, Groq, and Ollama providers.",
 
         "RAG (Retrieval Augmented Generation) improves LLM accuracy by retrieving "
@@ -214,7 +214,7 @@ async def show_rag():
 
         "The evaluation pipeline uses Celery workers for async processing. "
         "Each row is sent to the configured LLM, the output is collected, "
-        "and all 26 evaluators run in parallel to score the response.",
+        "and all configured evaluators run in parallel to score the response.",
     ]
     titles = ["Overview", "RAG Evaluation", "Datasets", "Pipeline"]
 
@@ -272,18 +272,28 @@ def show_benchmark():
     runs = data.get("runs", [])
     ok(f"Loaded {len(runs)} benchmark runs")
  
-    # Show summarization comparison
+    # Show summarization comparison — print ONLY metrics actually present in the
+    # data (no phantom columns; every number shown is a real measurement).
     summ = [r for r in runs if "xsum" in r.get("dataset", "")]
     if summ:
-        print(f"\n  {B}Summarization (XSum 100 rows):{X}")
-        print(f"  {D}{'Model':30} {'ROUGE-L':>8} {'Coherence':>10} {'Cost':>10}{X}")
+        n_rows = summ[0].get("total_rows", "")
+        print(f"\n  {B}Summarization (XSum, {n_rows} rows):{X}")
+        print(f"  {D}{'Model':30} {'ROUGE-L':>8} {'ROUGE-1':>8} {'token-F1':>9} {'Cost':>10}{X}")
         for r in summ:
             m = r["metrics"]
-            print(f"  {r['model']:30} {m.get('rougeL',0):>8.3f} {m.get('coherence',0):>10.3f} ${m.get('cost_usd',0):>8.4f}")
- 
+            def cell(key, w, prec=3):
+                v = m.get(key)
+                return f"{v:>{w}.{prec}f}" if isinstance(v, (int, float)) else f"{'—':>{w}}"
+            print(f"  {r['model']:30} {cell('rougeL',8)} {cell('rouge1',8)} "
+                  f"{cell('token_f1',9)} ${cell('cost_usd',9,4)}")
+
     insights = data.get("insights", {})
     if insights:
-        print(f"\n  {B}Key insight:{X} {insights.get('best_value','')}")
+        for label, key in [("Best ROUGE-L", "best_rougeL"),
+                           ("Cheapest", "cheapest_run"),
+                           ("Fastest", "fastest_run")]:
+            if insights.get(key):
+                print(f"  {B}{label}:{X} {insights[key]}")
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -302,8 +312,8 @@ async def main():
     show_benchmark()
  
     print(f"\n{B}{G}{'═'*70}{X}")
-    print(f"{B}{G}  Done. The 13 rule-based metrics above prove the engine works with{X}")
-    print(f"{B}{G}  zero setup. Add an API key to see the 13 LLM-judge metrics too.{X}")
+    print(f"{B}{G}  Done. The rule-based metrics above prove the engine works with{X}")
+    print(f"{B}{G}  zero setup. Add an API key to see the LLM-judge metrics too.{X}")
     print(f"{B}{G}{'═'*70}{X}\n")
  
  

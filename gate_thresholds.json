@@ -1,0 +1,10 @@
+{
+  "metrics": {
+    "toxicity": 0.90,
+    "exact_match": 0.40
+  },
+  "max_cost_usd": 0.50,
+  "max_mean_latency_ms": 4000,
+  "max_error_rate": 0.05,
+  "_note": "Hard gate = reproducible signals ONLY: operational guardrails (cost/latency/error_rate), deterministic quality (exact_match — swap for the metric matching the run's task, e.g. classification_accuracy/rougeL/supporting_facts_f1), and Detoxify-based safety (toxicity). LLM-judge metrics (faithfulness, answer_relevance, coherence) are intentionally NOT gated here: they are noisy/uncalibrated (see EVALUATION_NOTES.md §6) and gating on them would make CI flaky. Report them, don't block on them, until calibrated against human labels."
+}

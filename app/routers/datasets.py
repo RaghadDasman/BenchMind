@@ -32,6 +32,42 @@ async def create_dataset(
     return ds
 
 
+@router.post("/{dataset_id}/versions", response_model=DatasetResponse, status_code=201,
+             dependencies=[Depends(require_member_or_above)])
+async def create_dataset_version(
+    project_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    body: DatasetCreate,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """PRD §9 — immutable dataset versioning (mirrors prompt versioning).
+    Creates a new dataset record (rows imported separately) that links back
+    to its parent and increments the version under the same name."""
+    parent = await db.scalar(
+        select(Dataset).where(Dataset.id == dataset_id, Dataset.project_id == project_id)
+    )
+    if not parent:
+        raise NotFoundError("Dataset not found")
+
+    max_version = await db.scalar(
+        select(func.max(Dataset.version)).where(
+            Dataset.project_id == project_id,
+            Dataset.name == parent.name,
+        )
+    ) or 0
+
+    new_version = Dataset(
+        project_id=project_id,
+        parent_id=dataset_id,
+        version=max_version + 1,
+        **body.model_dump(),
+    )
+    db.add(new_version)
+    await db.commit()
+    await db.refresh(new_version)
+    return new_version
+
+
 @router.get("/", response_model=Page[DatasetResponse],
             dependencies=[Depends(require_any_role)])
 async def list_datasets(
@@ -70,6 +106,7 @@ async def import_from_huggingface(
     body: ImportHuggingFaceRequest,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db_with_rls),
+    token: dict = Depends(require_member_or_above),
 ):
     ds = await db.scalar(
         select(Dataset).where(Dataset.id == dataset_id, Dataset.project_id == project_id)
@@ -91,6 +128,7 @@ async def import_from_huggingface(
         subset=body.subset,
         split=body.split,
         max_rows=body.max_rows,
+        workspace_id=token["workspace_id"],
     )
 
     return ImportStatusResponse(

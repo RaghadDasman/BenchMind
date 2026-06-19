@@ -24,6 +24,7 @@ async def create_run(
     project_id: uuid.UUID,
     body: RunCreate,
     db: AsyncSession = Depends(get_db_with_rls),
+    token: dict = Depends(require_member_or_above),
 ):
     """Trigger a new evaluation run. Returns 202 immediately with a run_id."""
     dataset = await db.get(Dataset, body.dataset_id)
@@ -47,7 +48,7 @@ async def create_run(
     # Dispatch async Celery task
     task = celery_app.send_task(
         "run_evaluation_pipeline",
-        kwargs={"run_id": str(run.id)},
+        kwargs={"run_id": str(run.id), "workspace_id": token["workspace_id"]},
     )
     run.celery_task_id = task.id
     await db.commit()
@@ -155,10 +156,55 @@ async def get_run_analytics(
             FROM metric_scores ms
             JOIN evaluation_results er ON er.id = ms.result_id
             WHERE er.run_id = :run_id
+              AND er.is_error = false
+              AND (ms.raw_output->>'score_parse_failed') IS DISTINCT FROM 'true'
+              AND (ms.raw_output->>'judge_error') IS DISTINCT FROM 'true'
             GROUP BY ms.metric_name
         """),
         {"run_id": str(run_id)},
     )
+
+    _summaries = [
+        MetricSummary(
+            metric_name=r.metric_name,
+            mean=float(r.mean or 0),
+            median=float(r.median or 0),
+            p95=float(r.p95 or 0),
+            min=float(r.min or 0),
+            max=float(r.max or 0),
+            count=int(r.cnt),
+        )
+        for r in metric_rows.fetchall()
+    ]
+
+    # ── Classification macro-F1 (PRD §8.3) — derived from per-row labels ──
+    # classification_accuracy stores {pred_label, gold_label} in raw_output;
+    # macro-F1 needs the full label set, so we compute it here and expose it
+    # as an extra metric row in the report.
+    if any(s.metric_name == "classification_accuracy" for s in _summaries):
+        import app.evaluators.registry  # noqa: F401 — load base classes first (avoids circular import)
+        from app.evaluators.classification import compute_macro_f1
+        label_rows = await db.execute(
+            text("""
+                SELECT ms.raw_output
+                FROM metric_scores ms
+                JOIN evaluation_results er ON er.id = ms.result_id
+                WHERE er.run_id = :run_id AND ms.metric_name = 'classification_accuracy'
+                  AND er.is_error = false
+            """),
+            {"run_id": str(run_id)},
+        )
+        pairs = []
+        for (raw,) in label_rows.fetchall():
+            if isinstance(raw, dict):
+                pairs.append((raw.get("pred_label", ""), raw.get("gold_label", "")))
+        if pairs:
+            f1 = compute_macro_f1(pairs)
+            _summaries.append(MetricSummary(
+                metric_name="classification_macro_f1",
+                mean=f1["macro_f1"], median=f1["macro_f1"], p95=f1["macro_f1"],
+                min=f1["macro_f1"], max=f1["macro_f1"], count=len(pairs),
+            ))
 
     return RunAnalytics(
         run_id=run_id,
@@ -166,19 +212,50 @@ async def get_run_analytics(
         mean_latency_ms=float(row.mean_latency),
         p95_latency_ms=float(row.p95_latency),
         error_rate=float(row.error_rate),
-        metric_summaries=[
-            MetricSummary(
-                metric_name=r.metric_name,
-                mean=float(r.mean or 0),
-                median=float(r.median or 0),
-                p95=float(r.p95 or 0),
-                min=float(r.min or 0),
-                max=float(r.max or 0),
-                count=int(r.cnt),
-            )
-            for r in metric_rows.fetchall()
-        ],
+        metric_summaries=_summaries,
     )
+
+
+@router.get("/{run_id}/diagnostics", dependencies=[Depends(require_any_role)])
+async def get_run_diagnostics(
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    Evaluation-rigor diagnostics (PRD §13): which metrics are redundant
+    (near-perfectly correlated → not independent dimensions), and which judge
+    metrics correlate with answer LENGTH (verbosity bias). Computed from the
+    per-sample scores of this run (errors + parse-failures excluded).
+    """
+    from app.services.metric_analysis import correlation_matrix, redundant_pairs, length_bias
+
+    rows = (await db.execute(text("""
+        SELECT er.id AS rid, COALESCE(length(er.output), 0) AS out_len,
+               ms.metric_name AS metric, ms.score AS score
+        FROM metric_scores ms
+        JOIN evaluation_results er ON er.id = ms.result_id
+        WHERE er.run_id = :run_id
+          AND er.is_error = false
+          AND (ms.raw_output->>'score_parse_failed') IS DISTINCT FROM 'true'
+        ORDER BY er.id
+    """), {"run_id": str(run_id)})).fetchall()
+
+    # pivot: per metric → scores aligned by result; and result → output length
+    by_metric: dict[str, list[float]] = {}
+    lengths_by_metric: dict[str, list[int]] = {}
+    for r in rows:
+        by_metric.setdefault(r.metric, []).append(float(r.score))
+        lengths_by_metric.setdefault(r.metric, []).append(int(r.out_len))
+
+    matrix = correlation_matrix(by_metric)
+    return {
+        "run_id": str(run_id),
+        "n_metrics": len(by_metric),
+        "correlation_matrix": matrix,
+        "redundant_pairs": redundant_pairs(matrix),
+        "length_bias": {m: length_bias(by_metric[m], lengths_by_metric[m]) for m in by_metric},
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────

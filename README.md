@@ -2,7 +2,7 @@
 
 LLM Evaluation Platform backend. FastAPI + Celery + PostgreSQL + Redis.
 
-**Stats:** 53 API routes · 26 metric evaluators · 18 database tables · 5 migrations · 81 unit tests passing
+**Stats:** 47 API routes · 40 metric evaluators · 18 database tables · 11 migrations · 230 unit tests passing
 
 ---
 
@@ -106,7 +106,7 @@ app/
 │   ├── exports.py           XLSX / PDF / JSONL exports
 │   ├── reports.py           CSV / plots / prompt-suggestions
 │   └── ws.py                WebSocket live progress
-├── evaluators/              26 metric evaluators
+├── evaluators/              40 metric evaluators
 │   ├── registry.py          Central registry + plugin auto-loader
 │   ├── relevance.py         faithfulness, relevance, groundedness
 │   ├── toxicity.py          toxicity, safety
@@ -129,10 +129,10 @@ app/
 │   └── tracing.py           Request correlation IDs
 └── plugins/                 Custom metric plugins (auto-loaded)
 
-alembic/versions/            4 database migrations
+alembic/versions/            11 database migrations
 data/uploads/                7 benchmark datasets (578 rows)
 data/sample_results/         Sample benchmark comparison data
-tests/                       Unit tests (81 passing)
+tests/                       Unit tests (230 passing)
 ```
 
 ---

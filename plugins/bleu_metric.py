@@ -20,7 +20,17 @@ def _ngrams(tokens: list[str], n: int) -> Counter:
 
 
 def _bleu_score(prediction: str, reference: str, max_n: int = 4) -> float:
-    """Compute corpus BLEU score (simplified, no brevity penalty for single sentence)."""
+    """Sentence-level BLEU-4 with brevity penalty and epsilon smoothing.
+
+    Un-smoothed BLEU returns exactly 0 the moment ANY n-gram order has no match,
+    which is the common case for a single short sentence (a missing 4-gram zeroes
+    the whole score). That collapses a graded signal into a useless 0, making every
+    model look equally bad. We apply add-1 (Laplace) smoothing — NLTK's "method 2"
+    (Lin & Och, 2004): precision = (clipped + 1) / (total + 1) per order — so the
+    score stays graded and ordered (exact > partial > wrong) while remaining a real
+    number computed from the actual n-gram precisions. Nothing is faked; the brevity
+    penalty still punishes predictions shorter than the reference.
+    """
     pred_tokens = re.findall(r'\w+', prediction.lower())
     ref_tokens  = re.findall(r'\w+', reference.lower())
     if not pred_tokens or not ref_tokens:
@@ -31,13 +41,11 @@ def _bleu_score(prediction: str, reference: str, max_n: int = 4) -> float:
         pred_ngrams = _ngrams(pred_tokens, n)
         ref_ngrams  = _ngrams(ref_tokens, n)
         clipped = sum(min(count, ref_ngrams[ng]) for ng, count in pred_ngrams.items())
-        total   = max(1, sum(pred_ngrams.values()))
-        precision = clipped / total
-        if precision == 0:
-            return 0.0
+        total   = sum(pred_ngrams.values())
+        precision = (clipped + 1) / (total + 1)   # add-1 smoothing (graded, never 0)
         log_sum += math.log(precision)
 
-    # Brevity penalty
+    # Brevity penalty (penalize predictions shorter than the reference)
     bp = 1.0 if len(pred_tokens) >= len(ref_tokens) else math.exp(1 - len(ref_tokens)/len(pred_tokens))
     return round(bp * math.exp(log_sum / max_n), 4)
 
@@ -50,11 +58,14 @@ class BLEUEvaluator(BaseEvaluator):
     """
     metric_name = "bleu"
 
-    async def evaluate(self, prediction: str, reference: str, context: str = "", **kw) -> tuple:
-        if not reference:
-            return 0.0, "no reference provided", {}
-        score = _bleu_score(prediction or "", reference)
-        reasoning = f"BLEU-4 = {score:.4f} (1-gram to 4-gram precision with brevity penalty)"
+    async def evaluate(self, prediction, reference, context) -> tuple:
+        # Non-computable (no reference or empty prediction) is NOT a score of 0 —
+        # it's "couldn't measure" → return None so it becomes NULL and is excluded
+        # from aggregates, matching every other rule-based evaluator in BenchMind.
+        if not reference or not prediction:
+            return None, "not evaluable (missing reference/prediction)", {}
+        score = _bleu_score(prediction, reference)
+        reasoning = f"BLEU-4 = {score:.4f} (1–4-gram precision, brevity penalty, method-1 smoothing)"
         return score, reasoning, {"bleu": score}
 
 

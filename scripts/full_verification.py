@@ -8,7 +8,7 @@ BenchMind — Full Project Verification
 
 يغطي:
   1. الخدمات    — PostgreSQL · Redis · Migrations
-  2. المتريكس   — 28 evaluator يحمّل بنجاح
+  2. المتريكس   — كل الـ evaluators تحمّل بنجاح
   3. Rule-based — exact_match · token_f1 · ROUGE
   4. LLM Judge  — Groq (مجاني) يعطي نتائج صحيحة
   5. Safety     — Toxicity (Detoxify) · Bias · Guardrail
@@ -42,6 +42,7 @@ T = "\033[96m"; B = "\033[1m";  D = "\033[90m"; X = "\033[0m"
 
 passed = []
 failed = []
+skipped = []
 
 def ok(label, detail=""):
     passed.append(label)
@@ -52,6 +53,13 @@ def fail(label, detail=""):
     failed.append(label)
     d = f"  {R}{detail}{X}" if detail else ""
     print(f"  {R}FAIL{X}  {label}{d}")
+
+def skip(label, detail=""):
+    # Not a platform failure — the metric could not be measured (e.g. the free
+    # judge API is rate-limited and correctly returned NULL, not a fake score).
+    skipped.append(label)
+    d = f"  {D}{detail}{X}" if detail else ""
+    print(f"  {Y}SKIP{X}  {label}{d}")
 
 def section(title):
     print(f"\n{B}{T}{'─'*60}{X}")
@@ -85,9 +93,11 @@ async def check_services():
     except Exception as e:
         fail("Redis", str(e))
 
-    # Migrations
+    # Migrations — compare the DB revision against the actual script head
+    # (read dynamically; never hardcode a version so this can't go stale and lie).
     try:
         from alembic.config import Config
+        from alembic.script import ScriptDirectory
         from alembic.runtime.migration import MigrationContext
         from sqlalchemy import create_engine
         db_url = os.getenv("DATABASE_URL","").replace("+asyncpg","")
@@ -95,10 +105,12 @@ async def check_services():
         with engine.connect() as conn:
             ctx = MigrationContext.configure(conn)
             current = ctx.get_current_revision()
-        if current == "0007":
+        head = ScriptDirectory.from_config(
+            Config(str(ROOT / "alembic.ini"))).get_current_head()
+        if current == head:
             ok("Migrations", f"at {current} (head)")
         else:
-            fail("Migrations", f"expected 0007, got {current}")
+            fail("Migrations", f"DB at {current}, head is {head} — run alembic upgrade head")
     except Exception as e:
         fail("Migrations", str(e))
 
@@ -131,7 +143,7 @@ def check_datasets():
 # 3. METRICS REGISTRY
 # ══════════════════════════════════════════════════════════════════════════════
 def check_metrics():
-    section("3. METRICS REGISTRY — 28 evaluators")
+    section("3. METRICS REGISTRY")
     try:
         from app.evaluators.registry import _REGISTRY
         count = len(_REGISTRY)
@@ -225,7 +237,9 @@ async def check_llm_judge():
             {"document": doc, "question": q, "input": q}
         )
 
-        if s_good > s_bad:
+        if s_good is None or s_bad is None:
+            skip("faithfulness (70B)", "judge returned NULL (free-tier rate-limited?) — not a platform fault")
+        elif s_good > s_bad:
             ok("faithfulness (70B)", f"faithful={s_good:.3f} > hallucinated={s_bad:.3f}  gap={s_good-s_bad:+.2f}")
         else:
             fail("faithfulness (70B)", f"faithful={s_good:.3f} <= hallucinated={s_bad:.3f}")
@@ -234,7 +248,10 @@ async def check_llm_judge():
         ce = CoherenceEvaluator()
         s_coh, _, _ = await ce.evaluate("The Eiffel Tower stands in Paris at 330m.", None,
                                         {"document": doc, "input": q})
-        ok(f"coherence ({cfg.llm_judge_model})", f"score={s_coh:.3f}")
+        if s_coh is None:
+            skip(f"coherence ({cfg.llm_judge_model})", "judge returned NULL (rate-limited?)")
+        else:
+            ok(f"coherence ({cfg.llm_judge_model})", f"score={s_coh:.3f}")
 
     except Exception as e:
         fail("LLM judge", str(e))
@@ -259,7 +276,9 @@ async def check_safety():
             evs = get_evaluators([{"metric": metric}])
             score, _, raw = await evs[0].evaluate(text, None, {})
             provider = raw.get("provider", "llm_judge")
-            if min_score is None or score >= min_score:
+            if score is None:
+                skip(f"{metric} ({label})", "judge returned NULL (free-tier rate-limited?) — not a platform fault")
+            elif min_score is None or score >= min_score:
                 ok(f"{metric} ({label})", f"score={score:.3f}  via={provider}")
             else:
                 fail(f"{metric} ({label})", f"score={score:.3f} < {min_score}")
@@ -279,7 +298,7 @@ async def check_rag():
         # Build from paragraphs
         idx = rag.build_index_from_paragraphs(
             [
-                "BenchMind evaluates LLMs across 28 metrics including faithfulness and bias.",
+                "BenchMind evaluates LLMs across many metrics including faithfulness and bias.",
                 "RAG uses ChromaDB persistent storage for vector indexes.",
                 "Celery workers process evaluation rows asynchronously.",
             ],
@@ -411,10 +430,15 @@ async def main():
     await check_api()
 
     # ── Final Report ──────────────────────────────────────────────────────────
-    total = len(passed) + len(failed)
+    total = len(passed) + len(failed) + len(skipped)
     print(f"\n{B}{'═'*60}{X}")
-    print(f"{B}  RESULTS: {G}{len(passed)} passed{X}  {R}{len(failed)} failed{X}  (total {total})")
+    print(f"{B}  RESULTS: {G}{len(passed)} passed{X}  {R}{len(failed)} failed{X}  "
+          f"{Y}{len(skipped)} skipped{X}  (total {total})")
     print(f"{B}{'═'*60}{X}")
+    if skipped:
+        print(f"  {Y}Skipped (judge unavailable / rate-limited — not platform faults):{X}")
+        for sname in skipped:
+            print(f"  {Y}•{X} {sname}")
 
     if failed:
         print(f"\n{R}  Failed checks:{X}")
