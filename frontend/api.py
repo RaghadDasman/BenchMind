@@ -47,8 +47,18 @@ def _parse(resp: requests.Response):
 def _request(method: str, path: str, *, auth: bool = True, retry: bool = True, **kwargs):
     url = f"{base_url()}{path}"
     try:
-        resp = requests.request(method, url, headers=_headers(auth),
-                                timeout=TIMEOUT, **kwargs)
+        headers = _headers(auth)
+
+        if "files" in kwargs and kwargs["files"]:
+            headers.pop("Content-Type", None)
+
+        resp = requests.request(
+            method,
+            url,
+            headers=headers,
+            timeout=TIMEOUT,
+            **kwargs,
+        )
     except requests.exceptions.ConnectionError:
         return False, f"تعذّر الاتصال بالخادم على {base_url()} — تأكد أن الباك اند يعمل."
     except requests.exceptions.RequestException as e:
@@ -129,6 +139,25 @@ def list_rows(project_id: str, dataset_id: str, page: int = 1, page_size: int = 
                     f"?page={page}&page_size={page_size}")
 
 
+def generate_dataset(project_id: str, body: dict):
+    return _request("POST", f"/projects/{project_id}/datasets/generate", json=body)
+
+
+def generate_dataset_from_docs(project_id: str, params: dict, files: list[tuple]):
+    query = "&".join([f"{k}={v}" for k, v in params.items()])
+    return _request(
+        "POST",
+        f"/projects/{project_id}/datasets/generate-from-docs?{query}",
+        files=files,
+    )
+
+
+def import_json_dataset(project_id: str, dataset_id: str, file_name: str, file_bytes: bytes):
+    return _request(
+        "POST",
+        f"/projects/{project_id}/datasets/{dataset_id}/import/json",
+        files={"file": (file_name, file_bytes, "application/json")},
+    )
 # ── Prompts ─────────────────────────────────────────────────────────────────
 
 def list_prompts(project_id: str, page: int = 1, page_size: int = 100):
@@ -238,3 +267,37 @@ def export_run(project_id: str, run_id: str, fmt: str):
     seg, ext = _EXPORT_PATHS[fmt]
     ok, content, _ctype = download(f"/projects/{project_id}/runs/{run_id}/{seg}")
     return ok, content, ext
+
+def create_document_collection(body: dict):
+    return _request("POST", "/document-collections/", json=body)
+
+
+def add_document_to_collection(collection_id: str, body: dict):
+    return _request(
+        "POST",
+        f"/document-collections/{collection_id}/documents",
+        json=body,
+    )
+
+
+def list_collection_documents(collection_id: str):
+    return _request(
+        "GET",
+        f"/document-collections/{collection_id}/documents",
+    )
+
+
+def launch_rag_comparison(project_id: str, body: dict):
+    return _request(
+        "POST",
+        f"/projects/{project_id}/rag-comparison",
+        json=body,
+    )
+
+
+def rank_rag_configs(project_id: str, run_ids: list[str]):
+    query = ",".join(run_ids)
+    return _request(
+        "GET",
+        f"/projects/{project_id}/rag-comparison/rank?run_ids={query}",
+    )

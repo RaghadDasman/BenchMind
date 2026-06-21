@@ -66,14 +66,17 @@ class LangChainService:
             from langchain_openai import ChatOpenAI
             from app.config import get_settings as _gs
             groq_key = api_key or os.getenv("GROQ_API_KEY", "") or _gs().groq_api_key
-            return ChatOpenAI(
-                model=self.cfg.model_name or "llama-3.1-8b-instant",
-                api_key=groq_key,
-                base_url="https://api.groq.com/openai/v1",
-                temperature=_temp,
-                max_tokens=extra.get("max_tokens", 1024),
-                seed=_repro["seed_applied"],
-            )
+            kwargs = {
+                "model": self.cfg.model_name,
+                "api_key": api_key or os.getenv("OPENAI_API_KEY", ""),
+                "temperature": _temp,
+                "max_tokens": extra.get("max_tokens", 1024),
+            }
+
+            if _repro["seed_applied"] is not None:
+                kwargs["seed"] = _repro["seed_applied"]
+
+            return ChatOpenAI(**kwargs)
 
         if provider == LLMProvider.openai:
             from langchain_openai import ChatOpenAI
@@ -155,7 +158,14 @@ class LangChainService:
             }
         except Exception as exc:
             latency = int((time.monotonic() - t0) * 1000)
-            log.error("langchain_invoke_failed", error=str(exc))
+            log.exception(
+                "langchain_invoke_failed",
+                error=str(exc),
+                error_type=type(exc).__name__,
+                model=self.cfg.model_name,
+                provider=getattr(self.cfg.provider, "value", str(self.cfg.provider)),
+                api_key_ref=getattr(self.cfg, "api_key_ref", None),
+            )
             return {
                 "content":       None,
                 "input_tokens":  0,

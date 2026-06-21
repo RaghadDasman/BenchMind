@@ -33,16 +33,21 @@ log = structlog.get_logger()
 class _GenConfig:
     """Minimal config object matching what LangChainService expects."""
     def __init__(self, model_name: str, provider: str):
+        from app.models import LLMProvider
+
         self.model_name = model_name
-        self.provider = type("P", (), {"value": provider})()
+        self.provider = LLMProvider(provider)
+
         self.api_key_ref = (
             "OPENAI_API_KEY" if provider == "openai"
             else "ANTHROPIC_API_KEY" if provider == "anthropic"
+            else "GROQ_API_KEY" if provider == "groq"
             else None
         )
+
         self.base_url = None
         self.extra_params = {"temperature": 0.7, "max_tokens": 2048}
-
+        self.seed = None
 
 def _extract_json(text: str) -> Any:
     """Pull a JSON array/object out of an LLM response that may have markdown fences."""

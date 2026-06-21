@@ -68,6 +68,7 @@ S: dict[str, dict[str, str]] = {
     "nav_templates":        {"ar": "قوالب التقييم", "en": "Eval Templates"},
     "nav_runs":             {"ar": "التقييمات", "en": "Evaluations"},
     "nav_comparison":       {"ar": "المقارنة", "en": "Comparison"},
+    "nav_rag": {"ar": "مقارنة RAG", "en": "RAG Comparison"},
     "nav_calibration":      {"ar": "معايرة الحَكَم", "en": "Judge Calibration"},
 
     "current_project":      {"ar": "المشروع الحالي", "en": "Current project"},
