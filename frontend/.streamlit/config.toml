@@ -1,0 +1,15 @@
+[theme]
+# BenchMind — درجات البنفسجي (violet shades)
+base = "dark"
+primaryColor = "#8B5CF6"
+backgroundColor = "#120D1F"
+secondaryBackgroundColor = "#1A1430"
+textColor = "#EDE7FF"
+font = "sans serif"
+
+[server]
+headless = true
+runOnSave = true
+
+[browser]
+gatherUsageStats = false

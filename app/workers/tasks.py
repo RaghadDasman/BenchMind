@@ -14,6 +14,7 @@ Execution flow:
 
 import asyncio
 import time
+import uuid
 from datetime import datetime, timezone
 
 import structlog
@@ -55,6 +56,7 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
         EvaluationRun, EvaluationResult, MetricScore,
         DataRow, PromptTemplate, ModelConfiguration,
         EvaluationTemplate, RunStatus, ModelPricingConfig,
+        Document,
     )
     from app.evaluators.registry import get_evaluators
     from app.services.langchain_service import LangChainService
@@ -161,10 +163,35 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                 rag_service = (
                     RAGService(
                         chunk_size=getattr(model_cfg, "rag_chunk_size", 512),
+                        chunk_overlap=getattr(model_cfg, "chunk_overlap", 64),
                         top_k=getattr(model_cfg, "rag_top_k", 3),
                     )
                     if rag_enabled else None
                 )
+
+                # If this run targets an UPLOADED DocumentCollection (the
+                # "Upload PDF → RAG comparison" flow stores collection_id in
+                # run_config), build ONE shared index from those documents now and
+                # reuse it for every row. Without this the worker would ignore the
+                # uploaded files and only index per-row HotpotQA metadata.context.
+                collection_index = None
+                collection_id = (run.run_config or {}).get("collection_id") if rag_enabled else None
+                if rag_enabled and rag_service is not None and collection_id:
+                    docs = (await db.execute(
+                        select(Document).where(
+                            Document.collection_id == uuid.UUID(str(collection_id))
+                        )
+                    )).scalars().all()
+                    if docs:
+                        collection_index = rag_service.build_index_from_paragraphs(
+                            [d.content for d in docs],
+                            titles=[d.filename for d in docs],
+                            collection_name=str(collection_id),
+                        )
+                        log.info("rag_collection_index_built",
+                                 collection_id=str(collection_id), documents=len(docs))
+                    else:
+                        log.warning("rag_collection_empty", collection_id=str(collection_id))
                 evaluators = get_evaluators(eval_tmpl.metric_configs)
                 pricing_map = await _load_pricing(db)  # DB pricing layered over static + local rates
                 semaphore = asyncio.Semaphore(settings.evaluation_max_concurrency)
@@ -178,7 +205,10 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                             t0 = time.monotonic()
 
                             if rag_enabled and rag_service is not None:
-                                index = rag_service.build_index_from_hotpot_metadata(
+                                # Prefer the uploaded-document collection index (shared
+                                # across rows); fall back to per-row HotpotQA
+                                # metadata.context when no collection was provided.
+                                index = collection_index or rag_service.build_index_from_hotpot_metadata(
                                     row.metadata_ or {}
                                 )
                                 llm_response = await rag_service.rag_complete(

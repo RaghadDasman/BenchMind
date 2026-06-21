@@ -150,11 +150,18 @@ class RunReport:
         records     = []
         for r in all_reports:
             agg = r.aggregate_metrics()
-            # Use faithfulness or first available quality metric
+            # Use faithfulness, else any available quality metric. Do NOT fabricate a
+            # 0.5 when a run has no quality metric — skip it so the chart shows only
+            # real measured points (no fake values).
             quality_cols = [c for c in agg.index
                             if c in ("rag_faithfulness", "faithfulness",
                                      "token_f1", "rougeL", "embedding_similarity")]
-            quality = agg.loc[quality_cols[0], "mean"] if quality_cols else 0.5
+            if quality_cols:
+                quality = agg.loc[quality_cols[0], "mean"]
+            elif not agg.empty:
+                quality = agg["mean"].iloc[0]   # real: first available metric mean
+            else:
+                continue                         # no metrics at all → omit, don't fake 0.5
             records.append({
                 "model":   r.meta.get("model_name", "?"),
                 "cost":    r.meta.get("total_cost", 0.0),
