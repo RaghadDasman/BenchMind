@@ -58,6 +58,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    env_file:
+      - .env
     command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=4 -Q celery
     restart: unless-stopped
     environment:

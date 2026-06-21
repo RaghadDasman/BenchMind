@@ -454,18 +454,32 @@ def require_project() -> dict | None:
 def export_button(container, pid: str, rid: str, fmt: str, label: str, ext: str) -> None:
     """زر يجهّز ملف التصدير ثم يتيح تنزيله (يُخزَّن في الجلسة لتفادي فقده)."""
     skey = f"exp_{rid}_{fmt}"
-    if container.button(t("prepare_x", label=label), key=f"prep_{skey}",
-                        use_container_width=True):
+
+    if container.button(t("prepare_x", label=label), key=f"prep_{skey}", use_container_width=True):
         ok, content, _ = api.export_run(pid, rid, fmt)
         if ok:
             st.session_state[skey] = content
+            st.session_state[f"{skey}_ready"] = True
+            container.success(f"{label} is ready. Click download below.")
         else:
             container.error(content)
-    if st.session_state.get(skey):
-        container.download_button(
-            t("download_x", label=label), st.session_state[skey],
-            file_name=f"run_{rid[:8]}.{ext}", key=f"dl_{skey}",
-            use_container_width=True)
+
+        if skey in st.session_state and st.session_state[skey] is not None:
+            content = st.session_state[skey]
+
+            if isinstance(content, str):
+                content = content.encode("utf-8")
+
+            container.caption(f"File size: {len(content)} bytes")
+
+            container.download_button(
+                label=f"Download {label}",
+                data=content,
+                file_name=f"run_{rid[:8]}_{fmt}.{ext}",
+                mime="application/jsonl" if ext == "jsonl" else "application/octet-stream",
+                key=f"dl_{skey}",
+                use_container_width=True,
+            )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -617,6 +631,7 @@ def page_datasets():
                         "questions_per_doc": int(questions_per_doc),
                         "generator_model": generator_model,
                         "provider": generator_provider,
+                        "task_type": task,
                     },
                     files,
                 )
@@ -716,8 +731,10 @@ def page_datasets():
         imported = d.get("is_imported")
         flag = badge(t("imported"), "#34D399") if imported else badge(t("not_imported"), "#F59E0B")
         title = f'{d["name"]} &nbsp; {badge(d["task_type"], VIOLET["500"])}'
+        ok_rows_count, rows_count_data = api.list_rows(pid, d["id"], page=1, page_size=100)
+        actual_rows = len(rows_count_data.get("items", [])) if ok_rows_count else d.get("row_count", 0)
         meta = (
-            f'{t("rows")}: {d.get("row_count", 0)} &nbsp;·&nbsp; {flag} '
+            f'{t("rows")}: {actual_rows} &nbsp;·&nbsp; {flag} '
             f'&nbsp;·&nbsp; {t("version")} {d.get("version", 1)}'
         )
         card(title, meta, d["id"])
@@ -1417,7 +1434,6 @@ PAGES = [
     ("nav_rag", page_rag_comparison),
     ("nav_comparison", page_comparison),
     ("nav_recommendations", page_recommendations),
-    ("nav_calibration", page_calibration),
 ]
 
 

@@ -293,6 +293,7 @@ async def generate_dataset_from_docs(
     questions_per_doc: int = 15,
     generator_model: str = "gpt-4o-mini",
     db: AsyncSession = Depends(get_db_with_rls),
+    task_type: str = "RAG_GROUNDED_QA",
 ):
     """
     Generate a grounded RAG evaluation dataset from uploaded documents (PRD §7.1).
@@ -306,10 +307,33 @@ async def generate_dataset_from_docs(
 
     # Read uploaded documents
     documents = []
-    for f in files:
-        content = (await f.read()).decode("utf-8", errors="ignore")
-        documents.append({"filename": f.filename, "content": content})
 
+    for f in files:
+        raw = await f.read()
+        filename = f.filename or "document"
+
+        if filename.lower().endswith(".pdf"):
+            import io
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(raw))
+            pages = []
+
+            for page in reader.pages:
+                text = page.extract_text() or ""
+                if text.strip():
+                    pages.append(text)
+
+            content = "\n\n".join(pages)
+
+        else:
+            content = raw.decode("utf-8", errors="ignore")
+
+        documents.append({
+            "filename": filename,
+            "content": content,
+        })
+        
     if not documents:
         raise ValidationError("At least one document is required")
 
@@ -318,7 +342,7 @@ async def generate_dataset_from_docs(
         id=uuid.uuid4(),
         project_id=project_id,
         name=name,
-        task_type=TaskType.rag_grounded_qa,
+        task_type=TaskType(task_type),
         description=f"RAG dataset generated from {len(documents)} document(s)",
     )
     db.add(ds)
