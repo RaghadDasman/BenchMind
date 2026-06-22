@@ -47,18 +47,8 @@ def _parse(resp: requests.Response):
 def _request(method: str, path: str, *, auth: bool = True, retry: bool = True, **kwargs):
     url = f"{base_url()}{path}"
     try:
-        headers = _headers(auth)
-
-        if "files" in kwargs and kwargs["files"]:
-            headers.pop("Content-Type", None)
-
-        resp = requests.request(
-            method,
-            url,
-            headers=headers,
-            timeout=TIMEOUT,
-            **kwargs,
-        )
+        resp = requests.request(method, url, headers=_headers(auth),
+                                timeout=TIMEOUT, **kwargs)
     except requests.exceptions.ConnectionError:
         return False, f"تعذّر الاتصال بالخادم على {base_url()} — تأكد أن الباك اند يعمل."
     except requests.exceptions.RequestException as e:
@@ -139,28 +129,6 @@ def list_rows(project_id: str, dataset_id: str, page: int = 1, page_size: int = 
                     f"?page={page}&page_size={page_size}")
 
 
-def generate_dataset(project_id: str, body: dict):
-    return _request("POST", f"/projects/{project_id}/datasets/generate", json=body)
-
-
-def generate_dataset_from_docs(project_id: str, params: dict, files: list[tuple]):
-    # urlencode so values with spaces/&/= (e.g. a free-text topic) don't corrupt
-    # the query string or get silently truncated.
-    from urllib.parse import urlencode
-    query = urlencode(params)
-    return _request(
-        "POST",
-        f"/projects/{project_id}/datasets/generate-from-docs?{query}",
-        files=files,
-    )
-
-
-def import_json_dataset(project_id: str, dataset_id: str, file_name: str, file_bytes: bytes):
-    return _request(
-        "POST",
-        f"/projects/{project_id}/datasets/{dataset_id}/import/json",
-        files={"file": (file_name, file_bytes, "application/json")},
-    )
 # ── Prompts ─────────────────────────────────────────────────────────────────
 
 def list_prompts(project_id: str, page: int = 1, page_size: int = 100):
@@ -223,6 +191,37 @@ def analytics_comparison(project_id: str, run_ids):
     return _request("GET", f"/projects/{project_id}/analytics/comparison?run_ids={ids}")
 
 
+def analytics_recommendation(project_id: str, run_ids,
+                             w_quality: float = 0.6, w_cost: float = 0.2,
+                             w_latency: float = 0.2):
+    """Best-config recommendation (PRD §2 + §13). Ranks runs by a weighted blend
+    of quality, cost, and latency and returns the recommended one + rationale."""
+    ids = ",".join(run_ids) if isinstance(run_ids, (list, tuple)) else str(run_ids)
+    return _request(
+        "GET",
+        f"/projects/{project_id}/analytics/recommendation"
+        f"?run_ids={ids}&w_quality={w_quality}&w_cost={w_cost}&w_latency={w_latency}",
+    )
+
+
+def analytics_regression(project_id: str, candidate_run_id: str,
+                         baseline_run_id: str | None = None,
+                         epsilon: float = 0.02, judge_epsilon: float = 0.05):
+    """Regression gate (PRD §7.6/§13). Fails if a TRUSTED metric regressed vs the
+    baseline; uncalibrated judge metrics are report-only. baseline defaults to the
+    candidate run's stored baseline_run_id."""
+    q = (f"candidate_run_id={candidate_run_id}"
+         f"&epsilon={epsilon}&judge_epsilon={judge_epsilon}")
+    if baseline_run_id:
+        q += f"&baseline_run_id={baseline_run_id}"
+    return _request("GET", f"/projects/{project_id}/analytics/regression?{q}")
+
+
+def run_traces(project_id: str, run_id: str):
+    """Per-row observability traces (latency / tokens / errors) for a run."""
+    return _request("GET", f"/projects/{project_id}/runs/{run_id}/traces")
+
+
 def list_experiments(project_id: str):
     return _request("GET", f"/projects/{project_id}/experiments/")
 
@@ -271,36 +270,82 @@ def export_run(project_id: str, run_id: str, fmt: str):
     ok, content, _ctype = download(f"/projects/{project_id}/runs/{run_id}/{seg}")
     return ok, content, ext
 
-def create_document_collection(body: dict):
-    return _request("POST", "/document-collections/", json=body)
+
+# ── رفع ملفات (multipart) — لا نضع Content-Type: json ────────────────────────
+
+def _upload(method: str, path: str, *, files=None, data=None, retry: bool = True):
+    url = f"{base_url()}{path}"
+    headers = {}
+    if st.session_state.get("access_token"):
+        headers["Authorization"] = f"Bearer {st.session_state['access_token']}"
+    try:
+        resp = requests.request(method, url, headers=headers, files=files,
+                                data=data, timeout=300)
+    except requests.exceptions.ConnectionError:
+        return False, f"تعذّر الاتصال بالخادم على {base_url()}."
+    except requests.exceptions.RequestException as e:
+        return False, str(e)
+    if resp.status_code == 401 and retry and st.session_state.get("refresh_token") and _refresh():
+        return _upload(method, path, files=files, data=data, retry=False)
+    return _parse(resp)
 
 
-def add_document_to_collection(collection_id: str, body: dict):
-    return _request(
-        "POST",
-        f"/document-collections/{collection_id}/documents",
-        json=body,
-    )
+# ── Dataset generation / import ──────────────────────────────────────────────
+
+def generate_dataset(project_id: str, body: dict):
+    """توليد بيانات اصطناعية من مجال (LLM). body: name/domain/count/difficulty/task_type/generator_model."""
+    return _request("POST", f"/projects/{project_id}/datasets/generate", json=body)
 
 
-def list_collection_documents(collection_id: str):
-    return _request(
-        "GET",
-        f"/document-collections/{collection_id}/documents",
-    )
+def generate_dataset_from_docs(project_id: str, file_tuples, name: str,
+                               questions_per_doc: int = 15, generator_model: str = "gpt-4o-mini"):
+    """توليد QA dataset من مستندات مرفوعة. file_tuples: list of (filename, bytes, mime)."""
+    files = [("files", ft) for ft in file_tuples]
+    data = {"name": name, "questions_per_doc": str(questions_per_doc),
+            "generator_model": generator_model}
+    return _upload("POST", f"/projects/{project_id}/datasets/generate-from-docs",
+                   files=files, data=data)
 
+
+def import_json(project_id: str, dataset_id: str, filename: str, content_bytes: bytes):
+    """رفع ملف JSON (صفوف DataRow) إلى مجموعة بيانات."""
+    files = {"file": (filename, content_bytes, "application/json")}
+    return _upload("POST", f"/projects/{project_id}/datasets/{dataset_id}/import/json",
+                   files=files)
+
+
+# ── RAG: collections + documents ─────────────────────────────────────────────
+
+def list_collections():
+    return _request("GET", "/document-collections/")
+
+
+def create_collection(name: str, description: str | None = None):
+    return _request("POST", "/document-collections/",
+                    json={"name": name, "description": description})
+
+
+def add_document(collection_id: str, filename: str, content: str):
+    return _request("POST", f"/document-collections/{collection_id}/documents",
+                    json={"filename": filename, "content": content})
+
+
+def list_documents(collection_id: str):
+    return _request("GET", f"/document-collections/{collection_id}/documents")
+
+
+# ── RAG comparison ───────────────────────────────────────────────────────────
 
 def launch_rag_comparison(project_id: str, body: dict):
-    return _request(
-        "POST",
-        f"/projects/{project_id}/rag-comparison",
-        json=body,
-    )
+    return _request("POST", f"/projects/{project_id}/rag-comparison", json=body)
 
 
-def rank_rag_configs(project_id: str, run_ids: list[str]):
-    query = ",".join(run_ids)
-    return _request(
-        "GET",
-        f"/projects/{project_id}/rag-comparison/rank?run_ids={query}",
-    )
+def rank_rag_configs(project_id: str, run_ids):
+    ids = ",".join(run_ids) if isinstance(run_ids, (list, tuple)) else str(run_ids)
+    return _request("GET", f"/projects/{project_id}/rag-comparison/rank?run_ids={ids}")
+
+
+# ── Recommendations (prompt suggestions) ─────────────────────────────────────
+
+def prompt_suggestions(project_id: str, run_id: str):
+    return _request("GET", f"/projects/{project_id}/runs/{run_id}/prompt-suggestions")

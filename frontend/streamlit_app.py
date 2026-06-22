@@ -12,20 +12,7 @@ import streamlit as st
 import api
 import i18n
 import persist
-from i18n import t as _i18n_t
-
-
-def t(key: str, **kwargs) -> str:
-    """Safe translation wrapper. Falls back to the key if i18n.py lacks a label."""
-    try:
-        return _i18n_t(key, **kwargs)
-    except Exception:
-        if kwargs:
-            try:
-                return str(key).format(**kwargs)
-            except Exception:
-                return str(key)
-        return str(key)
+from i18n import t
 
 st.set_page_config(
     page_title="BenchMind",
@@ -454,32 +441,18 @@ def require_project() -> dict | None:
 def export_button(container, pid: str, rid: str, fmt: str, label: str, ext: str) -> None:
     """زر يجهّز ملف التصدير ثم يتيح تنزيله (يُخزَّن في الجلسة لتفادي فقده)."""
     skey = f"exp_{rid}_{fmt}"
-
-    if container.button(t("prepare_x", label=label), key=f"prep_{skey}", use_container_width=True):
+    if container.button(t("prepare_x", label=label), key=f"prep_{skey}",
+                        use_container_width=True):
         ok, content, _ = api.export_run(pid, rid, fmt)
         if ok:
             st.session_state[skey] = content
-            st.session_state[f"{skey}_ready"] = True
-            container.success(f"{label} is ready. Click download below.")
         else:
             container.error(content)
-
-        if skey in st.session_state and st.session_state[skey] is not None:
-            content = st.session_state[skey]
-
-            if isinstance(content, str):
-                content = content.encode("utf-8")
-
-            container.caption(f"File size: {len(content)} bytes")
-
-            container.download_button(
-                label=f"Download {label}",
-                data=content,
-                file_name=f"run_{rid[:8]}_{fmt}.{ext}",
-                mime="application/jsonl" if ext == "jsonl" else "application/octet-stream",
-                key=f"dl_{skey}",
-                use_container_width=True,
-            )
+    if st.session_state.get(skey):
+        container.download_button(
+            t("download_x", label=label), st.session_state[skey],
+            file_name=f"run_{rid[:8]}.{ext}", key=f"dl_{skey}",
+            use_container_width=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -545,211 +518,144 @@ def page_projects():
         card(p["name"], p.get("description") or "—", p["id"])
 
 
+# نماذج التوليد — Groq المجاني أولًا (الافتراضي، لا يحتاج مفتاحًا مدفوعًا)
+GEN_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant",
+              "gpt-4o-mini", "claude-haiku-4-5-20251001"]
+
+
 def page_datasets():
     proj = require_project()
     if not proj:
         return
-
     page_header(t("data_eyebrow"), t("nav_datasets"), t("data_sub"))
     pid = proj["id"]
 
-    st.subheader("Create or Import Dataset")
+    ds_ok, ds_data = api.list_datasets(pid)
+    datasets = ds_data.get("items", []) if ds_ok else []
 
-    source = st.selectbox(
-        "Dataset Source",
-        [
-            "Generate Synthetic Dataset",
-            "Generate From Documents",
-            "Upload Dataset JSON",
-            "Import From Hugging Face",
-        ],
-    )
+    tabs = st.tabs([t("ds_tab_empty"), t("ds_tab_synth"), t("ds_tab_docs"),
+                    t("ds_tab_json"), t("ds_tab_hf")])
 
-    task = st.selectbox("Task Type", TASK_TYPES)
-
-    if source == "Generate Synthetic Dataset":
-        with st.form("generate_synthetic_dataset"):
-            name = st.text_input("Dataset Name", value="synthetic-dataset")
-            domain = st.text_input("Domain", value="Artificial Intelligence")
-            difficulty = st.selectbox("Difficulty", ["easy", "medium", "hard", "mixed"])
-            count = st.number_input("Questions Count", 1, 100, 10)
-            generator_provider = st.selectbox(
-                "Generator Provider",
-                ["groq", "openai", "anthropic", "mock"],
-                index=0,
-            )
-            generator_model = st.text_input("Generator Model", value="llama-3.3-70b-versatile")
-            instructions = st.text_area("Extra Instructions", value="")
-
-            if st.form_submit_button("Generate Dataset"):
-                ok, data = api.generate_dataset(pid, {
-                    "name": name,
-                    "domain": domain,
-                    "count": int(count),
-                    "difficulty": difficulty,
-                    "task_type": task,
-                    "generator_model": generator_model,
-                    "provider": generator_provider,
-                    "instructions": instructions,
-                })
-                if ok:
-                    st.success("Dataset generated.")
-                    # st.rerun()
-                else:
-                    st.error("Failed to generate dataset.")
-                    st.write(data)
-
-    elif source == "Generate From Documents":
-        name = st.text_input("Dataset Name", value="generated-rag-dataset")
-        questions_per_doc = st.number_input("Questions Per Document", 1, 50, 5)
-        generator_provider = st.selectbox(
-            "Generator Provider",
-            ["groq", "openai", "anthropic", "mock"],
-            index=0,
-            key="docs_generator_provider",
-        )
-        generator_model = st.text_input("Generator Model", value="gpt-4o-mini")
-        uploaded_files = st.file_uploader(
-            "Upload TXT or PDF documents",
-            type=["txt", "pdf"],
-            accept_multiple_files=True,
-        )
-
-        if st.button("Generate Dataset From Documents", use_container_width=True):
-            if not uploaded_files:
-                st.error("Upload at least one document.")
-            else:
-                files = [
-                    ("files", (f.name, f.getvalue(), f.type or "application/octet-stream"))
-                    for f in uploaded_files
-                ]
-
-                ok, data = api.generate_dataset_from_docs(
-                    pid,
-                    {
-                        "name": name,
-                        "questions_per_doc": int(questions_per_doc),
-                        "generator_model": generator_model,
-                        "provider": generator_provider,
-                        "task_type": task,
-                    },
-                    files,
-                )
-
-                if ok:
-                    st.success("Dataset generated from documents.")
-                    st.rerun()
-                else:
-                    st.error("Failed to generate dataset from documents.")
-                    st.write(data)
-
-    elif source == "Upload Dataset JSON":
-        with st.form("create_upload_dataset"):
-            name = st.text_input("Dataset Name", value="uploaded-dataset")
-            desc = st.text_area("Description")
-            if st.form_submit_button("Create Dataset Record"):
-                ok, data = api.create_dataset(pid, {
-                    "name": name,
-                    "description": desc or None,
-                    "task_type": task,
-                })
-                if ok:
-                    st.session_state["upload_dataset_id"] = data.get("id")
-                    st.success("Dataset record created.")
-                else:
-                    st.error(data)
-
-        uploaded_json = st.file_uploader("Upload JSON file", type=["json"])
-        dataset_id = st.session_state.get("upload_dataset_id")
-
-        if dataset_id:
-            st.info(f"Selected dataset ID: {dataset_id}")
-
-        if st.button("Import JSON Into Dataset", use_container_width=True):
-            if not dataset_id:
-                st.error("Create a dataset record first.")
-            elif not uploaded_json:
-                st.error("Upload a JSON file first.")
-            else:
-                ok, data = api.import_json_dataset(
-                    pid,
-                    dataset_id,
-                    uploaded_json.name,
-                    uploaded_json.getvalue(),
-                )
-                st.success("JSON imported.") if ok else st.error(data)
+    # 1) إنشاء فارغة
+    with tabs[0]:
+        with st.form("ds_empty"):
+            name = st.text_input(t("name"))
+            task = st.selectbox(t("task_type"), TASK_TYPES)
+            desc = st.text_area(t("description_opt"))
+            if st.form_submit_button(t("create_btn")) and name:
+                ok, data = api.create_dataset(pid, {"name": name, "task_type": task,
+                                                    "description": desc or None})
+                st.success(t("created")) if ok else st.error(data)
                 if ok:
                     st.rerun()
 
-    elif source == "Import From Hugging Face":
-        with st.form("create_hf_dataset"):
-            name = st.text_input("Dataset Name", value="huggingface-dataset")
-            desc = st.text_area("Description", value="Imported from Hugging Face")
-            hf_identifier = st.text_input("HF Identifier", value="truthfulqa/truthful_qa")
-            subset = st.text_input("Subset", value="")
-            split = st.text_input("Split", value="validation")
-            max_rows = st.number_input("Max Rows", 1, 1000, 100)
-
-            if st.form_submit_button("Create and Import"):
-                ok, data = api.create_dataset(pid, {
-                    "name": name,
-                    "description": desc or None,
-                    "task_type": task,
-                    "hf_identifier": hf_identifier,
-                    "hf_subset": subset or None,
-                    "hf_split": split,
-                })
-
-                if not ok:
-                    st.error(data)
+    # 2) توليد اصطناعي من مجال
+    with tabs[1]:
+        with st.form("ds_synth"):
+            name = st.text_input(t("ds_name_gen"), key="syn_name")
+            domain = st.text_input(t("synth_domain"), placeholder="medical triage, tax law…")
+            c1, c2 = st.columns(2)
+            count = c1.number_input(t("synth_count"), 1, 500, 30)
+            difficulty = c2.selectbox(t("synth_difficulty"), ["mixed", "easy", "medium", "hard"])
+            c3, c4 = st.columns(2)
+            task = c3.selectbox(t("task_type"), TASK_TYPES, key="syn_task")
+            gen_model = c4.selectbox(t("gen_model"), GEN_MODELS, key="syn_model")
+            instr = st.text_area(t("synth_instructions"))
+            if st.form_submit_button(t("generate_btn")) and name and domain:
+                with st.spinner(t("gen_started")):
+                    ok, data = api.generate_dataset(pid, {
+                        "name": name, "domain": domain, "count": int(count),
+                        "difficulty": difficulty, "task_type": task,
+                        "generator_model": gen_model, "instructions": instr})
+                if ok:
+                    st.success(f"{t('created')} — {data.get('rows_imported', 0)} rows")
+                    st.rerun()
                 else:
-                    dataset_id = data.get("id")
-                    ok2, data2 = api.import_huggingface(pid, dataset_id, {
-                        "hf_identifier": hf_identifier,
-                        "subset": subset or None,
-                        "split": split,
-                        "max_rows": int(max_rows),
-                    })
-                    st.success("Hugging Face import started.") if ok2 else st.error(data2)
+                    st.error(data)
+
+    # 3) توليد من مستندات (PDF/TXT)
+    with tabs[2]:
+        with st.form("ds_docs"):
+            name = st.text_input(t("ds_name_gen"), key="doc_name")
+            files = st.file_uploader(t("docs_upload"), type=["pdf", "txt"],
+                                     accept_multiple_files=True, key="doc_files")
+            c1, c2 = st.columns(2)
+            qpd = c1.number_input(t("questions_per_doc"), 1, 100, 10)
+            gen_model = c2.selectbox(t("gen_model"), GEN_MODELS, key="doc_model")
+            if st.form_submit_button(t("gen_from_docs_btn")) and name and files:
+                tuples = [(f.name, f.getvalue(), f.type or "application/octet-stream") for f in files]
+                with st.spinner(t("gen_started")):
+                    ok, data = api.generate_dataset_from_docs(pid, tuples, name,
+                                                              int(qpd), gen_model)
+                if ok:
+                    st.success(f"{t('created')} — {data.get('rows_imported', 0)} rows")
+                    st.rerun()
+                else:
+                    st.error(data)
+
+    # 4) رفع JSON إلى مجموعة موجودة
+    with tabs[3]:
+        if not datasets:
+            st.info(t("no_datasets"))
+        else:
+            names = {d["name"]: d["id"] for d in datasets}
+            with st.form("ds_json"):
+                target = st.selectbox(t("ds_tab_json"), list(names))
+                jf = st.file_uploader(t("json_upload"), type=["json"], key="json_file")
+                if st.form_submit_button(t("upload_btn")) and jf:
+                    ok, data = api.import_json(pid, names[target], jf.name, jf.getvalue())
+                    if ok:
+                        st.success(f"{t('created')} — {data.get('rows_imported', 0)} rows")
+                        st.rerun()
+                    else:
+                        st.error(data)
+
+    # 5) استيراد من HuggingFace
+    with tabs[4]:
+        with st.form("ds_hf"):
+            name = st.text_input(t("name"), key="hf_name")
+            task = st.selectbox(t("task_type"), TASK_TYPES, key="hf_task")
+            hf = st.text_input(t("hf_identifier"), placeholder="truthfulqa/truthful_qa")
+            c1, c2, c3 = st.columns(3)
+            subset = c1.text_input("Subset")
+            split = c2.text_input("Split", value="validation")
+            max_rows = c3.number_input(t("max_rows"), 1, 200000, 100)
+            if st.form_submit_button(t("import_btn")) and name and hf:
+                ok, data = api.create_dataset(pid, {"name": name, "task_type": task,
+                                                    "hf_identifier": hf})
+                if ok:
+                    body = {"hf_identifier": hf, "split": split, "max_rows": int(max_rows)}
+                    if subset:
+                        body["subset"] = subset
+                    ok2, d2 = api.import_huggingface(pid, data["id"], body)
+                    st.success(t("import_started")) if ok2 else st.error(d2)
                     if ok2:
                         st.rerun()
+                else:
+                    st.error(data)
 
-    st.markdown("---")
-    st.subheader("Existing Datasets")
-
-    ok, data = api.list_datasets(pid)
-    if not ok:
-        st.error(data)
-        return
-
-    items = data.get("items", [])
-    if not items:
+    # ── قائمة المجموعات + معاينة الصفوف ──────────────────────────────────
+    st.markdown(f"### {t('nav_datasets')}")
+    if not datasets:
         st.info(t("no_datasets"))
         return
-
-    for d in items:
+    for d in datasets:
         imported = d.get("is_imported")
-        flag = badge(t("imported"), "#34D399") if imported else badge(t("not_imported"), "#F59E0B")
+        flag = (badge(t("imported"), "#34D399") if imported
+                else badge(t("not_imported"), "#F59E0B"))
         title = f'{d["name"]} &nbsp; {badge(d["task_type"], VIOLET["500"])}'
-        ok_rows_count, rows_count_data = api.list_rows(pid, d["id"], page=1, page_size=100)
-        actual_rows = len(rows_count_data.get("items", [])) if ok_rows_count else d.get("row_count", 0)
-        meta = (
-            f'{t("rows")}: {actual_rows} &nbsp;·&nbsp; {flag} '
-            f'&nbsp;·&nbsp; {t("version")} {d.get("version", 1)}'
-        )
+        meta = (f'{t("rows")}: {d.get("row_count", 0)} &nbsp;·&nbsp; {flag} '
+                f'&nbsp;·&nbsp; {t("version")} {d.get("version", 1)}')
         card(title, meta, d["id"])
-
-        with st.expander(f"Preview rows for {d['name']}"):
-            ok_rows, rows_data = api.list_rows(pid, d["id"], page=1, page_size=20)
-            if ok_rows:
-                rows = rows_data.get("items", [])
-                if rows:
-                    import pandas as pd
-                    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-                else:
-                    st.info("No rows found.")
+        with st.expander(t("preview_rows")):
+            r_ok, r_data = api.list_rows(pid, d["id"], page=1, page_size=10)
+            rows = r_data.get("items", []) if r_ok else []
+            if not rows:
+                st.caption(t("no_rows"))
             else:
-                st.error(rows_data)
+                st.dataframe([{"#": r["row_index"], "input": r["input"],
+                               "expected": r.get("expected_output")} for r in rows],
+                             use_container_width=True, hide_index=True)
 
 
 def page_prompts():
@@ -765,25 +671,14 @@ def page_prompts():
             content = st.text_area(t("prompt_content"), height=160,
                                    placeholder=t("prompt_placeholder"))
             msg = st.text_input(t("commit_message"), t("first_version"))
-            submitted = st.form_submit_button(t("create_btn"))
-
-            if submitted:
-                if not name.strip():
-                    st.error("Prompt name is required.")
-                elif not content.strip():
-                    st.error("Prompt content is required.")
+            if st.form_submit_button(t("create_btn")) and name and content:
+                ok, data = api.create_prompt(pid, {
+                    "name": name, "content": content, "commit_message": msg or None})
+                if ok:
+                    st.success(t("created"))
+                    st.rerun()
                 else:
-                    ok, data = api.create_prompt(pid, {
-                        "name": name.strip(),
-                        "content": content,
-                        "commit_message": msg or None,
-                    })
-
-                    if ok:
-                        st.success(t("created"))
-                        st.rerun()
-                    else:
-                        st.error(data)
+                    st.error(data)
 
     ok, data = api.list_prompts(pid)
     if not ok:
@@ -840,86 +735,45 @@ def page_model_configs():
         card(title, meta, m["id"])
 
 
+METRIC_CHOICES = [
+    "exact_match", "token_f1", "coherence", "answer_relevance", "faithfulness",
+    "toxicity", "bias", "guardrail_compliance", "instruction_following",
+    "bertscore", "rag_faithfulness", "rag_hallucination", "rag_answer_relevance",
+    "classification_accuracy",
+]
+
+
 def page_eval_templates():
     page_header(t("tpl_eyebrow"), t("nav_templates"), t("tpl_sub"))
-    st.caption("Create reusable metric sets for Standard LLM, RAG, safety, and cost evaluation.")
-
-    metric_groups = {
-        "Standard LLM": [
-            "exact_match", "token_f1", "rougeL", "bleu", "classification_accuracy",
-        ],
-        "LLM-as-a-Judge": [
-            "faithfulness", "answer_relevance", "coherence", "conciseness",
-        ],
-        "Safety and Fairness": [
-            "toxicity", "bias", "guardrail_compliance", "safety_compliance",
-        ],
-        "RAG End-to-End": [
-            "rag_faithfulness", "rag_answer_relevance", "rag_hallucination",
-        ],
-        "Operational": [
-            "latency_ms", "cost_usd", "latency_score", "cost_efficiency",
-        ],
-    }
-
-    presets = {
-        "Standard LLM Evaluation": [
-            "exact_match", "token_f1", "rougeL", "bleu", "latency_ms", "cost_usd",
-        ],
-        "RAG End-to-End Evaluation": [
-            "rag_faithfulness", "rag_answer_relevance", "rag_hallucination", "latency_ms", "cost_usd",
-        ],
-        "Safety Evaluation": [
-            "toxicity", "bias", "guardrail_compliance", "safety_compliance",
-        ],
-        "Full BenchMind Evaluation": [
-            "exact_match", "token_f1", "rougeL", "faithfulness", "answer_relevance",
-            "toxicity", "bias", "guardrail_compliance", "rag_faithfulness",
-            "rag_answer_relevance", "rag_hallucination", "latency_ms", "cost_usd",
-        ],
-    }
-
     with st.expander(t("create_tpl"), expanded=False):
-        name = st.text_input(t("name"), value="Full BenchMind Evaluation")
-        desc = st.text_input(t("description_opt"), value="Standard LLM + RAG + safety + operational metrics")
-        preset_name = st.selectbox("Metric preset", list(presets.keys()))
-        selected_metrics = set(presets[preset_name])
-
-        st.markdown("##### Select metrics")
-        for group, metrics in metric_groups.items():
-            st.markdown(f"**{group}**")
-            cols = st.columns(2)
-            for i, metric in enumerate(metrics):
-                checked = metric in selected_metrics
-                if cols[i % 2].checkbox(metric, value=checked, key=f"metric_{group}_{metric}"):
-                    selected_metrics.add(metric)
+        with st.form("create_tpl"):
+            name = st.text_input(t("name"))
+            desc = st.text_input(t("description_opt"))
+            chosen = st.multiselect(t("select_metrics"), METRIC_CHOICES,
+                                    default=["exact_match", "coherence"])
+            adv = st.text_area(t("metrics_json") + " (advanced, optional)", height=80,
+                               placeholder='[{"metric": "exact_match", "weight": 1.0}]')
+            if st.form_submit_button(t("create_btn")) and name:
+                import json
+                metric_configs = None
+                if adv.strip():
+                    try:
+                        metric_configs = json.loads(adv)
+                    except json.JSONDecodeError as e:
+                        st.error(f"{t('invalid_json')}: {e}")
                 else:
-                    selected_metrics.discard(metric)
-
-        extra_metric = st.text_input("Add custom metric name", value="")
-        if extra_metric.strip():
-            selected_metrics.add(extra_metric.strip())
-
-        metric_configs = [{"metric": m} for m in sorted(selected_metrics)]
-        st.caption("Preview metric configs")
-        st.json(metric_configs)
-
-        if st.button(t("create_btn"), use_container_width=True):
-            if not name.strip():
-                st.error("Template name is required.")
-            elif not metric_configs:
-                st.error("Select at least one metric.")
-            else:
-                ok, data = api.create_eval_template({
-                    "name": name.strip(),
-                    "description": desc or None,
-                    "metric_configs": metric_configs,
-                })
-                if ok:
-                    st.success(t("created"))
-                    st.rerun()
-                else:
-                    st.error(data)
+                    metric_configs = [{"metric": m} for m in chosen]
+                if metric_configs:
+                    ok, data = api.create_eval_template({
+                        "name": name, "description": desc or None,
+                        "metric_configs": metric_configs})
+                    if ok:
+                        st.success(t("created"))
+                        st.rerun()
+                    else:
+                        st.error(data)
+                elif not adv.strip():
+                    st.warning(t("select_metrics"))
 
     ok, data = api.list_eval_templates()
     if not ok:
@@ -939,10 +793,8 @@ def page_runs():
     proj = require_project()
     if not proj:
         return
-    page_header(t("run_eyebrow"), "Standard LLM Evaluation", "Evaluate a model against a dataset using a prompt and reusable metric template.")
+    page_header(t("run_eyebrow"), t("nav_runs"), t("run_sub"))
     pid = proj["id"]
-
-    st.info("For RAG End-to-End and RAG configuration testing, use the RAG Comparison page. This page is for standard LLM evaluation.")
 
     with st.expander(t("run_new"), expanded=False):
         ds_ok, ds = api.list_datasets(pid)
@@ -983,6 +835,16 @@ def page_runs():
                     else:
                         st.error(data)
 
+    auto = st.toggle(t("auto_refresh"), value=False, key="runs_auto")
+    if auto:
+        _render_runs_live(pid)
+    else:
+        if st.button(t("refresh_status")):
+            st.rerun()
+        _render_runs(pid)
+
+
+def _render_runs(pid):
     ok, data = api.list_runs(pid)
     if not ok:
         st.error(data)
@@ -991,9 +853,6 @@ def page_runs():
     if not items:
         st.info(t("no_runs"))
         return
-
-    if st.button(t("refresh_status")):
-        st.rerun()
 
     for r in items:
         total = r.get("total_rows", 0) or 0
@@ -1006,6 +865,16 @@ def page_runs():
             st.progress(min(pct, 1.0))
         if r.get("error_message"):
             st.error(r["error_message"])
+
+        # كل المعرّفات المطلوبة
+        with st.expander(t("identifiers")):
+            st.code(
+                f'run_id            = {r["id"]}\n'
+                f'prompt_template_id= {r.get("prompt_template_id","")}\n'
+                f'dataset_id        = {r.get("dataset_id","")}\n'
+                f'model_config_id   = {r.get("model_config_id","")}\n'
+                f'eval_template_id  = {r.get("eval_template_id","")}',
+                language="text")
 
         if r.get("status") == "completed":
             rid = r["id"]
@@ -1031,13 +900,38 @@ def page_runs():
                     export_button(d1, pid, rid, "pdf", "PDF", "pdf")
                     export_button(d2, pid, rid, "xlsx", "Excel", "xlsx")
                     export_button(d3, pid, rid, "plots", t("plots"), "zip")
+                    # Fine-tuning feedback loop (PRD §7.6): failing rows as SFT /
+                    # preference (DPO) datasets, + per-sample CSV.
+                    st.markdown(f"##### {t('download_finetune')}")
+                    e1, e2, e3 = st.columns(3)
+                    export_button(e1, pid, rid, "csv", "CSV", "csv")
+                    export_button(e2, pid, rid, "finetune", t("ft_sft"), "jsonl")
+                    export_button(e3, pid, rid, "preference", t("ft_pref"), "jsonl")
 
-                    st.markdown("##### Fine-tuning exports")
-                    f1, f2 = st.columns(2)
-                    export_button(f1, pid, rid, "finetune", "Fine-tune JSONL", "jsonl")
-                    export_button(f2, pid, rid, "preference", "Preference JSONL", "jsonl")
+                    # Observability: per-row traces (latency / tokens / errors)
+                    with st.expander(t("traces_exp")):
+                        t_ok, t_data = api.run_traces(pid, rid)
+                        if t_ok and isinstance(t_data, dict):
+                            summ = t_data.get("summary", {})
+                            if summ:
+                                s1, s2, s3 = st.columns(3)
+                                s1.metric(t("m_mean_latency"), f'{summ.get("mean_latency_ms", "—")} ms')
+                                s2.metric("p95", f'{summ.get("p95_latency_ms", "—")} ms')
+                                s3.metric(t("failed"), summ.get("error_rows", "—"))
+                            traces = t_data.get("traces", [])
+                            if traces:
+                                st.dataframe(traces[:200], use_container_width=True, hide_index=True)
+                            else:
+                                st.caption(t("traces_none"))
+                        else:
+                            st.caption(t("traces_none"))
                 else:
                     st.error(a)
+
+
+@st.fragment(run_every=3)
+def _render_runs_live(pid):
+    _render_runs(pid)
 
 
 def page_comparison():
@@ -1065,6 +959,39 @@ def page_comparison():
     if not rows:
         st.info(t("no_compare_results"))
         return
+
+    # ── Best-config recommendation (PRD §2 + §13) ────────────────────────────
+    st.markdown(f"#### {t('rec_best_config')}")
+    st.caption(t("rec_weights_hint"))
+    w1, w2, w3 = st.columns(3)
+    wq = w1.slider(t("rec_w_quality"), 0.0, 1.0, 0.6, 0.1)
+    wc = w2.slider(t("rec_w_cost"),    0.0, 1.0, 0.2, 0.1)
+    wl = w3.slider(t("rec_w_latency"), 0.0, 1.0, 0.2, 0.1)
+    rok, rdata = api.analytics_recommendation(pid, ids, wq, wc, wl)
+    if rok and isinstance(rdata, dict):
+        rec = rdata.get("recommended")
+        if rec:
+            score_txt = f'{rec.get("overall_score") or 0:.3f}'
+            name = rec.get("model_name", "—")
+            title = f'🏆 {name} &nbsp; {badge(t("rec_overall", score=score_txt), VIOLET["500"])}'
+            meta = (f'{t("rec_quality")}: {rec.get("quality_score", "—")} &nbsp;·&nbsp; '
+                    f'${rec.get("total_cost_usd", "—")} &nbsp;·&nbsp; '
+                    f'{rec.get("mean_latency_ms", "—")} ms')
+            card(title, meta)
+            if rdata.get("rationale"):
+                st.info(rdata["rationale"])
+            # Trust transparency (EVALUATION_NOTES §6): which metrics decided the
+            # winner, and which were shown but excluded (uncalibrated LLM judges).
+            used = rdata.get("quality_metrics_used") or []
+            report_only = rdata.get("report_only_metrics") or []
+            if used:
+                st.caption("✅ " + t("rec_quality_used", metrics=", ".join(used)))
+            if report_only:
+                st.caption("⚠️ " + t("rec_report_only", metrics=", ".join(report_only)))
+        else:
+            st.warning(rdata.get("rationale", t("no_compare_results")))
+
+    st.markdown(f"#### {t('cmp_table')}")
     import pandas as pd
     df = pd.DataFrame(rows)
     st.dataframe(df, use_container_width=True, hide_index=True)
@@ -1074,97 +1001,6 @@ def page_comparison():
             st.bar_chart(df.set_index("model_name")[col], color=VIOLET["500"])
             break
 
-
-def _recommend_from_analytics(a: dict) -> list[str]:
-    recs: list[str] = []
-    err = float(a.get("error_rate", 0) or 0)
-    cost = float(a.get("total_cost_usd", 0) or 0)
-    latency = float(a.get("mean_latency_ms", 0) or 0)
-    summaries = a.get("metric_summaries", []) or []
-    means = {m.get("metric_name"): m.get("mean") for m in summaries if isinstance(m, dict)}
-
-    if err > 0.05:
-        recs.append("Reduce failed rows by checking model credentials, prompt variables, and API rate limits.")
-    if latency > 3000:
-        recs.append("Latency is high. Try a faster model, lower max tokens, or fewer retrieved chunks.")
-    if cost > 1:
-        recs.append("Cost is increasing. Compare a smaller model or export hard cases for fine-tuning.")
-
-    for key in ("rag_hallucination", "hallucination"):
-        val = means.get(key)
-        if isinstance(val, (int, float)) and val > 0.35:
-            recs.append("Hallucination is high. Improve grounding with better retrieval, stricter prompt instructions, or higher quality context.")
-
-    for key in ("rag_answer_relevance", "answer_relevance", "faithfulness", "rag_faithfulness"):
-        val = means.get(key)
-        if isinstance(val, (int, float)) and val < 0.70:
-            recs.append(f"{key} is below target. Review low-scoring rows and refine the prompt, dataset, or retrieval settings.")
-
-    if not recs:
-        recs.append("The run looks stable. Compare it with another model or RAG configuration before final selection.")
-    return recs
-
-
-def page_recommendations():
-    proj = require_project()
-    if not proj:
-        return
-    page_header("INSIGHTS", "Recommendations", "Review completed runs, identify weak points, and export improvement artifacts.")
-    pid = proj["id"]
-
-    ok, data = api.list_runs(pid)
-    if not ok:
-        st.error(data)
-        return
-    runs = [r for r in data.get("items", []) if r.get("status") == "completed"]
-    if not runs:
-        st.info("No completed runs yet. Run a standard or RAG evaluation first.")
-        return
-
-    labels = {f'{r["id"][:8]} · {r.get("model_name", "model")}': r["id"] for r in runs}
-    chosen = st.selectbox("Completed run", list(labels))
-    rid = labels[chosen]
-
-    ok_a, analytics = api.run_analytics(pid, rid)
-    if not ok_a:
-        st.error(analytics)
-        return
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Total cost", f"${float(analytics.get('total_cost_usd', 0)):.4f}")
-    c2.metric("Mean latency", f"{float(analytics.get('mean_latency_ms', 0)):.0f} ms")
-    c3.metric("Error rate", f"{float(analytics.get('error_rate', 0)) * 100:.1f}%")
-
-    summaries = analytics.get("metric_summaries", []) or []
-    if summaries:
-        import pandas as pd
-        st.markdown("### Metric summary")
-        st.dataframe(pd.DataFrame(summaries), use_container_width=True, hide_index=True)
-
-    recs = _recommend_from_analytics(analytics)
-    st.markdown("### Recommended actions")
-    for i, rec in enumerate(recs, 1):
-        st.write(f"{i}. {rec}")
-
-    report_md = "# BenchMind Recommendations\n\n"
-    report_md += f"Run ID: {rid}\n\n"
-    report_md += "## Recommended actions\n"
-    for i, rec in enumerate(recs, 1):
-        report_md += f"{i}. {rec}\n"
-
-    st.download_button(
-        "Download recommendations markdown",
-        report_md.encode("utf-8"),
-        file_name=f"recommendations_{rid[:8]}.md",
-        mime="text/markdown",
-        use_container_width=True,
-    )
-
-    st.markdown("### Export artifacts")
-    e1, e2, e3 = st.columns(3)
-    export_button(e1, pid, rid, "pdf", "PDF report", "pdf")
-    export_button(e2, pid, rid, "finetune", "Fine-tune JSONL", "jsonl")
-    export_button(e3, pid, rid, "preference", "Preference JSONL", "jsonl")
 
 def page_calibration():
     page_header(t("cal_eyebrow"), t("nav_calibration"), t("cal_sub"))
@@ -1195,230 +1031,231 @@ def page_calibration():
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
-def page_rag_comparison():
+EMBEDDING_MODELS = ["BAAI/bge-small-en-v1.5", "text-embedding-ada-002"]
+
+
+def page_rag():
     proj = require_project()
     if not proj:
         return
-
-    page_header("RAG", "RAG End-to-End & Retrieval Configuration", "Upload documents, compare chunking/retrieval settings, evaluate grounded answers, and rank the best setup.")
+    page_header(t("rag_eyebrow"), t("nav_rag"), t("rag_sub"))
     pid = proj["id"]
-    st.info("This page covers RAG end-to-end evaluation and retrieval configuration comparison. Use provider='mock' when you want a low-cost retrieval-focused check without paying for final answer generation.")
 
-    st.subheader("1. Upload RAG Document")
+    # ── الخطوة 1: مجموعة المستندات ───────────────────────────────────────
+    st.markdown(f"#### {t('rag_step_coll')}")
+    coll_ok, coll_data = api.list_collections()
+    colls = coll_data.get("items", []) if coll_ok else []
 
-    rag_file = st.file_uploader(
-        "Upload TXT or PDF",
-        type=["txt", "pdf"],
-        accept_multiple_files=False,
-    )
+    with st.expander(t("create_collection")):
+        with st.form("rag_coll"):
+            cn = st.text_input(t("collection_name"))
+            if st.form_submit_button(t("create_collection")) and cn:
+                ok, d = api.create_collection(cn)
+                if ok:
+                    st.success(t("coll_created"))
+                    st.rerun()
+                else:
+                    st.error(d)
 
-    if st.button("Upload Document and Create Collection", use_container_width=True):
-        if not rag_file:
-            st.error("Upload one TXT or PDF file first.")
-        else:
-            import io
-            import time
-            from pypdf import PdfReader
+    if not colls:
+        st.info(t("no_collections"))
+        return
+    cmap = {f'{c["name"]} · {c.get("document_count", 0)} docs': c for c in colls}
+    coll = cmap[st.selectbox(t("select_collection"), list(cmap))]
 
-            collection_name = f"rag-collection-{int(time.time())}"
+    with st.expander(t("upload_docs")):
+        files = st.file_uploader(t("upload_docs"), type=["pdf", "txt"],
+                                 accept_multiple_files=True, key="rag_docs")
+        if st.button(t("upload_btn"), key="rag_up") and files:
+            import io as _io
+            n = 0
+            for f in files:
+                try:
+                    if f.name.lower().endswith(".pdf"):
+                        import pypdf
+                        reader = pypdf.PdfReader(_io.BytesIO(f.getvalue()))
+                        text = "\n".join((pg.extract_text() or "") for pg in reader.pages)
+                    else:
+                        text = f.getvalue().decode("utf-8", errors="ignore")
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"{f.name}: {e}")
+                    continue
+                ok, d = api.add_document(coll["id"], f.name, text)
+                if ok:
+                    n += 1
+                else:
+                    st.error(d)
+            if n:
+                st.success(f"{t('docs_uploaded')}: {n}")
+                st.rerun()
 
-            ok, coll = api.create_document_collection({
-                "name": collection_name,
-                "description": f"Auto-created from {rag_file.name}",
-            })
-
-            if not ok:
-                st.error(coll)
-                return
-
-            collection_id = coll.get("id")
-            st.session_state["rag_collection_id"] = collection_id
-
-            raw = rag_file.getvalue()
-            filename = rag_file.name
-
-            if filename.lower().endswith(".pdf"):
-                reader = PdfReader(io.BytesIO(raw))
-                content = "\n".join(page.extract_text() or "" for page in reader.pages)
-            else:
-                content = raw.decode("utf-8", errors="ignore")
-
-            if not content.strip():
-                st.error("No readable text was extracted from the document.")
-                return
-
-            ok, doc = api.add_document_to_collection(collection_id, {
-                "filename": filename,
-                "content": content,
-                "metadata": {
-                    "source": "streamlit_upload",
-                    "file_type": filename.split(".")[-1].lower(),
-                },
-            })
-
-            if ok:
-                st.success("Document uploaded and saved.")
-                st.code(collection_id)
-            else:
-                st.error(doc)
-
-    collection_id = st.session_state.get("rag_collection_id")
-    if collection_id:
-        ok, docs = api.list_collection_documents(collection_id)
-        if ok:
-            st.caption("Uploaded collection documents")
-            st.dataframe(docs.get("items", []), use_container_width=True, hide_index=True)
-
-    st.markdown("---")
-    st.subheader("2. Select Dataset and Prompt")
-
+    # ── الخطوة 2: تشغيل المقارنة ─────────────────────────────────────────
+    st.markdown(f"#### {t('rag_step_launch')}")
     ds_ok, ds = api.list_datasets(pid)
     pr_ok, pr = api.list_prompts(pid)
-
     datasets = {d["name"]: d["id"] for d in ds.get("items", [])} if ds_ok else {}
     prompts = {p["name"]: p["id"] for p in pr.get("items", [])} if pr_ok else {}
-
     if not datasets:
-        st.warning("Create a dataset first.")
+        st.warning(t("create_first") + t("need_dataset"))
+    else:
+        with st.form("rag_launch"):
+            ds_name = st.selectbox(t("sel_dataset"), list(datasets))
+            pr_name = st.selectbox(t("sel_prompt"), ["—"] + list(prompts))
+            c1, c2 = st.columns(2)
+            chunk_sizes = c1.multiselect(t("chunk_sizes"), [128, 256, 512, 1024], default=[256, 512])
+            overlaps = c2.multiselect(t("chunk_overlaps"), [0, 32, 64, 128], default=[64])
+            c3, c4 = st.columns(2)
+            topks = c3.multiselect(t("top_ks"), [1, 3, 5, 10], default=[3, 5])
+            embs = c4.multiselect(t("embedding_models"), EMBEDDING_MODELS,
+                                  default=[EMBEDDING_MODELS[0]])
+            c5, c6 = st.columns(2)
+            llm_model = c5.text_input(t("model_name_label"), value="llama-3.3-70b-versatile")
+            llm_provider = c6.selectbox(t("provider"), PROVIDERS, index=PROVIDERS.index("groq"))
+            exp = st.text_input(t("experiment_name"), value="rag-config-comparison")
+            # عدّاد التشغيلات المتوقعة من المصفوفة (مكمّلة من نسخة الريبو)
+            _n_runs = (len(chunk_sizes or [256]) * len(overlaps or [64])
+                       * len(topks or [3]) * len(embs or [EMBEDDING_MODELS[0]]))
+            st.caption(t("rag_run_count", n=_n_runs))
+            if st.form_submit_button(t("launch_rag_btn")):
+                body = {"collection_id": coll["id"], "dataset_id": datasets[ds_name],
+                        "chunk_sizes": chunk_sizes or [256], "chunk_overlaps": overlaps or [64],
+                        "top_ks": topks or [3], "embedding_models": embs or [EMBEDDING_MODELS[0]],
+                        "llm_model": llm_model, "llm_provider": llm_provider,
+                        "experiment_name": exp}
+                if pr_name != "—":
+                    body["prompt_template_id"] = prompts[pr_name]
+                ok, d = api.launch_rag_comparison(pid, body)
+                if ok:
+                    st.session_state["rag_run_ids"] = [r["run_id"] for r in d.get("runs", [])]
+                    st.success(f'{t("rag_launched")} — {d.get("total_runs", 0)} runs')
+                else:
+                    st.error(d)
+
+    # ── الخطوة 3: التقدّم + الترتيب ───────────────────────────────────────
+    st.markdown(f"#### {t('rag_step_rank')}")
+    rag_ids = st.session_state.get("rag_run_ids", [])
+    if not rag_ids:
+        st.info(t("no_rag_runs"))
         return
-
-    if not prompts:
-        st.warning("Create a prompt first.")
-        return
-
-    dataset_name = st.selectbox("Dataset", list(datasets))
-    prompt_name = st.selectbox("Prompt Template", list(prompts))
-
-    dataset_id = datasets[dataset_name]
-    prompt_template_id = prompts[prompt_name]
-
-    st.markdown("---")
-    st.subheader("3. Configure RAG Matrix")
-
-    chunk_sizes = st.multiselect("Chunk Sizes", [256, 512, 800, 1024], default=[512])
-    chunk_overlaps = st.multiselect("Chunk Overlaps", [0, 64, 120, 150, 200], default=[64])
-    top_ks = st.multiselect("Top K", [1, 3, 5, 10], default=[3])
-    embedding_models = st.multiselect(
-        "Embedding Models",
-        ["BAAI/bge-small-en-v1.5", "all-MiniLM-L6-v2", "text-embedding-3-small"],
-        default=["BAAI/bge-small-en-v1.5"],
-    )
-
-    llm_provider = st.selectbox("LLM Provider", ["openai", "groq", "anthropic", "ollama", "mock"])
-    default_model = {
-        "openai": "gpt-4o-mini",
-        "groq": "llama-3.3-70b-versatile",
-        "anthropic": "claude-haiku-4-5-20251001",
-        "ollama": "llama3.1",
-        "mock": "mock",
-    }.get(llm_provider, "gpt-4o-mini")
-
-    llm_model = st.text_input("LLM Model", value=default_model)
-
-    expected_runs = len(chunk_sizes) * len(chunk_overlaps) * len(top_ks) * len(embedding_models)
-    st.caption(f"This will launch {expected_runs} run(s).")
-
-    if st.button("Launch RAG Comparison", use_container_width=True):
-        if not collection_id:
-            st.error("Upload a RAG document first.")
-            return
-
-        body = {
-            "collection_id": collection_id,
-            "dataset_id": dataset_id,
-            "prompt_template_id": prompt_template_id,
-            "chunk_sizes": chunk_sizes,
-            "chunk_overlaps": chunk_overlaps,
-            "top_ks": top_ks,
-            "embedding_models": embedding_models,
-            "llm_provider": llm_provider,
-            "llm_model": llm_model,
-            "experiment_name": "rag-config-comparison",
-        }
-
-        ok, data = api.launch_rag_comparison(pid, body)
-
-        if ok:
-            runs = data.get("runs", [])
-            st.session_state["rag_run_ids"] = [r["run_id"] for r in runs]
-            st.success(f"Launched {len(runs)} RAG run(s).")
-            st.dataframe(runs, use_container_width=True, hide_index=True)
-        else:
-            st.error(data)
-
-    st.markdown("---")
-    st.subheader("4. Check Progress")
-
-    run_ids_text = st.text_area(
-        "RAG Run IDs",
-        value="\n".join(st.session_state.get("rag_run_ids", [])),
-        height=120,
-    )
-
-    run_ids = [x.strip() for x in run_ids_text.splitlines() if x.strip()]
-    st.session_state["rag_run_ids"] = run_ids
-
-    if st.button("Check All Runs Progress", use_container_width=True):
-        rows = []
-
-        for rid in run_ids:
-            ok, data = api.run_progress(pid, rid)
-            if ok:
-                rows.append({
-                    "run_id": rid,
-                    "status": data.get("status"),
-                    "processed_rows": data.get("processed_rows"),
-                    "total_rows": data.get("total_rows"),
-                    "failed_rows": data.get("failed_rows"),
-                })
-            else:
-                rows.append({
-                    "run_id": rid,
-                    "status": "error",
-                    "processed_rows": None,
-                    "total_rows": None,
-                    "failed_rows": None,
-                })
-
-        st.session_state["rag_progress_rows"] = rows
-
-    if st.session_state.get("rag_progress_rows"):
-        import pandas as pd
-        df = pd.DataFrame(st.session_state["rag_progress_rows"])
-        st.dataframe(df, use_container_width=True, hide_index=True)
-
-    st.markdown("---")
-    st.subheader("5. Rank Configurations")
-
-    if st.button("Rank RAG Configs", use_container_width=True):
-        if not run_ids:
-            st.error("Launch RAG Comparison first.")
-            return
-
-        ok, data = api.rank_rag_configs(pid, run_ids)
-
+    st.caption(t("rag_progress"))
+    for rid in rag_ids:
+        p_ok, p = api.run_progress(pid, rid)
+        if p_ok:
+            st.markdown(
+                f'<div style="margin:.2rem 0">{rid[:8]} &nbsp; {status_badge(p["status"])} '
+                f'&nbsp; {p["processed_rows"]}/{p["total_rows"]}</div>',
+                unsafe_allow_html=True)
+    cR1, cR2 = st.columns(2)
+    if cR1.button(t("refresh_status"), key="rag_refresh", use_container_width=True):
+        st.rerun()
+    if cR2.button(t("rank_btn"), key="rag_rank", use_container_width=True):
+        ok, d = api.rank_rag_configs(pid, rag_ids)
         if not ok:
-            st.error(data)
-            return
+            st.error(d)
+        else:
+            best = d.get("best_config")
+            if best:
+                st.markdown(f"##### {t('best_config')}")
+                b1, b2, b3, b4 = st.columns(4)
+                b1.metric(t("composite_score"), f'{best.get("composite_score", 0):.3f}')
+                b2.metric("chunk size", best.get("chunk_size"))
+                b3.metric("overlap", best.get("chunk_overlap"))
+                b4.metric("top-k", best.get("top_k"))
+            rankings = d.get("rankings", [])
+            if rankings:
+                import pandas as pd
+                st.dataframe(pd.DataFrame(rankings), use_container_width=True, hide_index=True)
 
-        rankings = data.get("rankings", [])
-        best = data.get("best_config")
 
-        if rankings:
-            st.dataframe(rankings, use_container_width=True, hide_index=True)
+SEVERITY_COLORS = {"critical": "#F87171", "high": "#FB923C",
+                   "medium": "#FBBF24", "low": "#A78BFA"}
 
-        if best:
-            st.success("Best configuration found.")
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Rank", best.get("rank"))
-            c2.metric("Chunk Size", best.get("chunk_size"))
-            c3.metric("Top K", best.get("top_k"))
-            c4.metric("Score", best.get("composite_score"))
 
-            st.write("Chunk Overlap:", best.get("chunk_overlap"))
-            st.write("Embedding Model:", best.get("embedding_model"))
-            st.write("RAG Faithfulness:", best.get("rag_faithfulness"))
-            st.write("RAG Hallucination:", best.get("rag_hallucination"))
+def page_recommendations():
+    proj = require_project()
+    if not proj:
+        return
+    page_header(t("rec_eyebrow"), t("nav_recommendations"), t("rec_sub"))
+    pid = proj["id"]
+    ok, data = api.list_runs(pid)
+    runs = [r for r in data.get("items", []) if r.get("status") == "completed"] if ok else []
+    if not runs:
+        st.info(t("no_runs"))
+        return
+    labels = {f'{r["id"][:8]} · {r.get("processed_rows", 0)} rows': r["id"] for r in runs}
+    rid = labels[st.selectbox(t("select_run"), list(labels))]
+    s_ok, s = api.prompt_suggestions(pid, rid)
+    if not s_ok:
+        st.error(s)
+        return
+    suggestions = s.get("suggestions", []) if isinstance(s, dict) else []
+    if not suggestions:
+        st.success(t("no_suggestions"))
+        return
+    for sg in suggestions:
+        col = SEVERITY_COLORS.get(sg.get("severity"), VIOLET["400"])
+        title = f'{sg.get("title", "")} &nbsp; {badge(sg.get("severity", ""), col)}'
+        meta = (f'{sg.get("metric", "")} &nbsp;·&nbsp; {t("current_score")}: '
+                f'{sg.get("current_mean", "—")} &nbsp;·&nbsp; {t("failure_rate")}: '
+                f'{sg.get("failure_rate", "—")}')
+        card(title, meta)
+        if sg.get("detail"):
+            st.caption(sg["detail"])
+
+
+def page_regression():
+    """Regression gate (PRD §7.6/§13): does a candidate run regress vs a baseline?
+    Fails only on TRUSTED metrics; uncalibrated judge metrics are report-only."""
+    proj = require_project()
+    if not proj:
+        return
+    page_header(t("reg_eyebrow"), t("nav_regression"), t("reg_sub"))
+    pid = proj["id"]
+    ok, data = api.list_runs(pid)
+    runs = [r for r in data.get("items", []) if r.get("status") == "completed"] if ok else []
+    if len(runs) < 2:
+        st.info(t("need_two_runs"))
+        return
+    labels = {f'{r["id"][:8]} · {r.get("model_name", "?")}': r["id"] for r in runs}
+    c1, c2 = st.columns(2)
+    cand = labels[c1.selectbox(t("reg_candidate"), list(labels), index=0)]
+    base = labels[c2.selectbox(t("reg_baseline"), list(labels), index=min(1, len(labels) - 1))]
+    e1, e2 = st.columns(2)
+    eps = e1.slider(t("reg_epsilon"), 0.0, 0.2, 0.02, 0.01)
+    jeps = e2.slider(t("reg_judge_epsilon"), 0.0, 0.2, 0.05, 0.01)
+    if not st.button(t("reg_run_check"), use_container_width=True):
+        return
+    if cand == base:
+        st.warning(t("reg_same_run"))
+        return
+    rok, r = api.analytics_regression(pid, cand, base, eps, jeps)
+    if not rok:
+        st.error(r)
+        return
+    passed = r.get("passed")
+    if passed is None:
+        st.warning(r.get("reason", t("reg_no_baseline")))
+        return
+    if r.get("reason") == "dataset_mismatch" or (not passed and "dataset" in str(r.get("reason", ""))):
+        st.error(t("reg_dataset_mismatch"))
+        return
+    if passed:
+        st.success("✅ " + r.get("verdict", t("reg_pass")))
+    else:
+        st.error("❌ " + r.get("verdict", t("reg_fail")))
+    rows = r.get("per_metric", [])
+    if rows:
+        import pandas as pd
+        df = pd.DataFrame([{
+            "metric": x.get("metric"), "status": x.get("status"),
+            "baseline": x.get("baseline"), "candidate": x.get("candidate"),
+            "Δ": x.get("delta"), "trusted": x.get("trusted"),
+        } for x in rows])
+        st.dataframe(df, use_container_width=True, hide_index=True)
+        if r.get("report_only"):
+            st.caption("⚠️ " + t("reg_report_only", metrics=", ".join(r["report_only"])))
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # التوجيه
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1431,9 +1268,11 @@ PAGES = [
     ("nav_models", page_model_configs),
     ("nav_templates", page_eval_templates),
     ("nav_runs", page_runs),
-    ("nav_rag", page_rag_comparison),
+    ("nav_rag", page_rag),
     ("nav_comparison", page_comparison),
     ("nav_recommendations", page_recommendations),
+    ("nav_regression", page_regression),
+    ("nav_calibration", page_calibration),
 ]
 
 
