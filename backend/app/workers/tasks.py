@@ -126,7 +126,12 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                 eval_tmpl = await db.get(EvaluationTemplate, run.eval_template_id)
 
                 # ── PRD 7.3: Reproducibility — snapshot full config at run time ──
+                # MERGE over the launch-time run_config (do NOT replace): the
+                # rag-comparison flow stores `collection_id` here, and a plain
+                # overwrite wiped it out → the worker never built the uploaded
+                # DocumentCollection index and silently fell back to no-context.
                 run.run_config = {
+                    **(run.run_config or {}),
                     "snapshot_at":      datetime.now(timezone.utc).isoformat(),
                     "model_name":       model_cfg.model_name        if model_cfg   else None,
                     "provider":         model_cfg.provider.value    if model_cfg   else None,
