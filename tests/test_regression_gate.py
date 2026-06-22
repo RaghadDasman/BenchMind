@@ -44,11 +44,11 @@ def test_judge_metric_gets_wider_epsilon():
     assert det["passed"] is False        # deterministic: regressed
     assert jud["passed"] is True         # judge: within noise band
 
-def test_dropped_metric_is_regression():
-    # baseline measured coherence, candidate didn't → lost coverage = fail
-    v = compare_runs({"coherence": 0.7, "exact_match": 0.8}, {"exact_match": 0.8})
+def test_dropped_trusted_metric_is_regression():
+    # baseline measured rougeL (TRUSTED), candidate didn't → lost coverage = fail
+    v = compare_runs({"rougeL": 0.7, "exact_match": 0.8}, {"exact_match": 0.8})
     assert v["passed"] is False
-    assert "coherence" in v["regressed"]
+    assert "rougeL" in v["regressed"]
     assert any(r["status"] == "dropped" for r in v["per_metric"])
 
 def test_new_metric_is_informational_not_regression():

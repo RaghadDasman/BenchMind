@@ -575,10 +575,10 @@ def page_datasets():
             count = st.number_input("Questions Count", 1, 100, 10)
             generator_provider = st.selectbox(
                 "Generator Provider",
-                ["openai", "groq", "anthropic", "mock"],
+                ["groq", "openai", "anthropic", "mock"],
                 index=0,
             )
-            generator_model = st.text_input("Generator Model", value="gpt-4o-mini")
+            generator_model = st.text_input("Generator Model", value="llama-3.3-70b-versatile")
             instructions = st.text_area("Extra Instructions", value="")
 
             if st.form_submit_button("Generate Dataset"):
@@ -604,7 +604,7 @@ def page_datasets():
         questions_per_doc = st.number_input("Questions Per Document", 1, 50, 5)
         generator_provider = st.selectbox(
             "Generator Provider",
-            ["openai", "groq", "anthropic", "mock"],
+            ["groq", "openai", "anthropic", "mock"],
             index=0,
             key="docs_generator_provider",
         )

@@ -36,6 +36,8 @@ from __future__ import annotations
 
 from typing import Sequence
 
+from app.services.metric_trust import is_trusted, is_quality_metric, partition
+
 
 DEFAULT_WEIGHTS = {"quality": 0.6, "cost": 0.2, "latency": 0.2}
 
@@ -45,11 +47,20 @@ def _mean(values: Sequence[float]) -> float | None:
     return sum(nums) / len(nums) if nums else None
 
 
-def _quality_score(metrics: dict) -> float | None:
-    """Mean of a run's quality metrics. All metrics are higher-is-better."""
+def _quality_score(metrics: dict, calibration: dict | None = None) -> float | None:
+    """Mean of a run's TRUSTED quality metrics (all higher-is-better).
+
+    Uncalibrated LLM-judge metrics are excluded — we will not crown "best model"
+    on a number we cannot vouch for (EVALUATION_NOTES §6). If a run has ONLY
+    untrusted metrics, quality is None and the run is left unrecommendable.
+    """
     if not metrics:
         return None
-    return _mean(list(metrics.values()))
+    # Trusted AND a quality signal — operational efficiency metrics are excluded
+    # so cost/latency are not double-counted into quality (ranked separately).
+    trusted_vals = [v for k, v in metrics.items()
+                    if is_trusted(k, calibration) and is_quality_metric(k)]
+    return _mean(trusted_vals) if trusted_vals else None
 
 
 def _inverted_ratio(values: list[float | None]) -> list[float | None]:
@@ -104,7 +115,8 @@ def _argbest(rows: list[dict], key, *, smallest: bool = False) -> dict | None:
     return (min if smallest else max)(candidates, key=key)
 
 
-def recommend(rows: list[dict], weights: dict[str, float] | None = None) -> dict:
+def recommend(rows: list[dict], weights: dict[str, float] | None = None,
+              calibration: dict | None = None) -> dict:
     """
     Rank compared runs and return the recommended one with a trade-off rationale.
 
@@ -114,16 +126,24 @@ def recommend(rows: list[dict], weights: dict[str, float] | None = None) -> dict
            `run_id`, `model_name`, `metrics` (dict), `total_cost_usd`,
            `mean_latency_ms`, and optionally `error_rate`.
     weights : optional {quality, cost, latency} importance, auto-normalised.
+    calibration : optional {metric: {cohen_kappa/accuracy}} to promote a judge
+           metric to trusted. Quality is computed from TRUSTED metrics only — an
+           uncalibrated LLM judge never decides "which model is best".
 
     Returns
     -------
     dict with the recommended run, every run's scored breakdown, per-dimension
-    winners, and a human-readable, actionable rationale.
+    winners, a human-readable rationale, and the trusted/report-only metric split.
     """
     w = _normalise_weights(weights)
     if not rows:
         return {"recommended": None, "ranking": [], "weights": w,
                 "rationale": "No runs to compare."}
+
+    all_metric_names = {k for r in rows for k in (r.get("metrics") or {})}
+    split = partition(all_metric_names, calibration)
+    # Quality ranking uses trusted AND quality-type metrics (operational excluded).
+    quality_used = sorted(m for m in split["trusted"] if is_quality_metric(m))
 
     costs     = [r.get("total_cost_usd")   for r in rows]
     latencies = [r.get("mean_latency_ms")  for r in rows]
@@ -132,7 +152,7 @@ def recommend(rows: list[dict], weights: dict[str, float] | None = None) -> dict
 
     scored: list[dict] = []
     for r, cs, ls in zip(rows, cost_scores, latency_scores):
-        q = _quality_score(r.get("metrics") or {})
+        q = _quality_score(r.get("metrics") or {}, calibration)
         # Quality is mandatory: without it we cannot vouch a run is "best".
         sub = {"quality": q, "cost": cs, "latency": ls}
         overall = _weighted_overall(sub, w) if q is not None else None
@@ -171,12 +191,20 @@ def recommend(rows: list[dict], weights: dict[str, float] | None = None) -> dict
         "most_reliable": _slim(most_reliable),
     }
 
+    rationale = _build_rationale(winner, best_quality, cheapest, fastest, w, len(rows))
+    if split["report_only"]:
+        rationale += (f" Quality excludes uncalibrated judge metric(s) "
+                      f"({', '.join(sorted(split['report_only']))}) — reported but "
+                      f"not used to pick the winner (EVALUATION_NOTES §6).")
+
     return {
         "recommended":       winner,
         "ranking":           ranked,
         "weights":           w,
         "dimension_winners": dimension_winners,
-        "rationale":         _build_rationale(winner, best_quality, cheapest, fastest, w, len(rows)),
+        "quality_metrics_used":     quality_used,
+        "report_only_metrics":      sorted(split["report_only"]),
+        "rationale":         rationale,
     }
 
 

@@ -21,7 +21,8 @@ for s in (sys.stdout, sys.stderr):
     if hasattr(s, "reconfigure"):
         s.reconfigure(encoding="utf-8", errors="replace")
 
-BASE = "http://localhost:8000/api/v1"
+import os as _os
+BASE = _os.getenv("E2E_BASE", "http://localhost:8000/api/v1")
 
 
 def ok(s, m=""):   print(f"  [OK]   {s}  {m}")

@@ -1,0 +1,101 @@
+row_index,input,expected_output,output,latency_ms,cost_usd,is_error,metric_exact_match,metric_token_f1,metric_rougeL
+0,Which magazine was started first Arthur's Magazine or First for Women?,Arthur's Magazine,Arthur's Magazine,12891,0.00018495,False,1.0,1.0,1.0
+1,The Oberoi family is part of a hotel company that has a head office in what city?,Delhi,Delhi,718,0.0001743,False,1.0,1.0,1.0
+2,"Musician and satirist Allie Goertz wrote a song about the ""The Simpsons"" character Milhouse, who Matt Groening named after who?",President Richard Nixon,Richard Nixon,687,0.00022305,False,0.0,0.8,0.8
+3, What nationality was James Henry Miller's wife?,American,American,610,0.0001314,False,1.0,1.0,1.0
+4,"Cadmium Chloride is slightly soluble in this chemical, it is also called what?",alcohol,Alcohol,780,0.0001947,False,1.0,1.0,1.0
+5,"Which tennis player won more Grand Slam titles, Henri Leconte or Jonathan Stark?",Jonathan Stark,Jonathan Stark,719,0.00022335,False,1.0,1.0,1.0
+6,Which genus of moth in the world's seventh-largest country contains only one species?,Crambidae,Indogrammodes,858,0.00013905,False,0.0,0.0,0.0
+7,"Who was once considered the best kick boxer in the world, however he has been involved in a number of controversies relating to his ""unsportsmanlike conducts"" in the sport and crimes of violence outside of the ring.",Badr Hari,Badr Hari,671,0.0002184,False,1.0,1.0,1.0
+8,"The Dutch-Belgian television series that ""House of Anubis"" was based on first aired in what year?",2006,2006,671,0.00023715,False,1.0,1.0,1.0
+9,What is the length of the track where the 2013 Liqui Moly Bathurst 12 Hour was staged?,6.213 km long,6.213 km,782,0.00017775,False,0.0,0.8,0.8571
+10,"Fast Cars, Danger, Fire and Knives includes guest appearances from which hip hop record executive?",Jaime Meline,El-P,578,0.0002133,False,0.0,0.0,0.0
+11,"Gunmen from Laredo starred which narrator of ""Frontier""?",Walter Darwin Coy,Walter Coy,905,0.00021195,False,0.0,0.8,0.8
+12,Where did the form of music played by Die Rhöner Säuwäntzt originate?,United States,"Eichenzell-Lütter, Hessen, Germany",953,0.0002274,False,0.0,0.0,0.0
+13,In which American football game was Malcolm Smith named Most Valuable player?,Super Bowl XLVIII,Super Bowl XLVIII,844,0.00020475,False,1.0,1.0,1.0
+14,"What U.S Highway gives access to Zilpo Road, and is also known as Midland Trail?",US 60,U.S. Highway 60,7312,0.0002061,False,0.0,0.8,0.3333
+15,"The 1988 American comedy film, The Great Outdoors, starred a four-time Academy Award nominee, who received a star on the Hollywood Walk of Fame in what year?",2006,2006,937,0.00021945,False,1.0,1.0,1.0
+16,What are the names of the current members of  American heavy metal band who wrote the music for  Hurt Locker The Musical? ,"Hetfield and Ulrich, longtime lead guitarist Kirk Hammett, and bassist Robert Trujillo.",Metallica and Stephen R. Schwartz,1109,0.00022215,False,0.0,0.1176,0.1176
+17,"Human Error"" is the season finale of the third season of a tv show that aired on what network?",Fox,Fox,812,0.0002139,False,1.0,1.0,1.0
+18,"Dua Lipa, an English singer, songwriter and model, the album spawned the number-one single ""New Rules"" is a song by English singer Dua Lipa from her eponymous debut studio album, released in what year?",2017,2017,672,0.00017055,False,1.0,1.0,1.0
+19,"American politician Joe Heck ran unsuccessfully against Democrat Catherine Cortez Masto, a woman who previously served as the 32nd Attorney General of where?",Nevada,Nevada,764,0.00020325,False,1.0,1.0,1.0
+20,"Which state does the drug stores, of which the CEO is Warren Bryant, are located?",Hawaii,California,1375,0.0001539,False,0.0,0.0,0.0
+21,Which  American politician did Donahue replaced ,Kelli Ward,Kelli Ward,639,0.00014805,False,1.0,1.0,1.0
+22,"Which band was founded first, Hole, the rock band that Courtney Love was a frontwoman of, or The Wolfhounds?",The Wolfhounds,Hole,719,0.0002133,False,0.0,0.0,0.0
+23,How old is the female main protagonist of Catching Fire?,16-year-old,16,639,0.00021435,False,0.0,0.0,0.5
+24,Chang Ucchin was born in korea during a time that ended with the conclusion of what? ,World War II,World War II,1125,0.0002181,False,1.0,1.0,1.0
+25,Who is the director of the 2003 film which has scenes in it filmed at the Quality Cafe in Los Angeles?,Todd Phillips,Todd Phillips,592,0.0001995,False,1.0,1.0,1.0
+26,"New Faces of 1952 is a musical revue with songs and comedy skits, it helped jump start the career of which young performer, and American actress?",Carol Lawrence,Carol Lawrence,733,0.0002124,False,1.0,1.0,1.0
+27,Were Pavel Urysohn and Leonid Levin known for the same type of work?,no,No.,922,0.00020745,False,1.0,1.0,1.0
+28,Are both The New Pornographers and Kings of Leon American rock bands?,no,No,2327,0.0001536,False,1.0,1.0,1.0
+29,"750 7th Avenue and 101 Park Avenue, are located in which city?",New York City,New York City,1219,0.0002175,False,1.0,1.0,1.0
+30,"Which actress played the part of fictitious character Kimberly Ann Hart, in the franchise built around a live action superhero television series taking much of its footage from the Japanese tokusatsu 'Super Sentai'?",Amy Jo Johnson,Amy Jo Johnson,1000,0.00025305,False,1.0,1.0,1.0
+31,"Who was born first, Pablo Trapero or Aleksander Ford?",Aleksander Ford,Aleksander Ford,687,0.00012885,False,1.0,1.0,1.0
+32,Are Jane and First for Women both women's magazines?,yes,Yes,766,0.00020145,False,1.0,1.0,1.0
+33,What profession does Nicholas Ray and Elia Kazan have in common?,director,Director,641,0.0001704,False,1.0,1.0,1.0
+34,Where is the company that purchased Aixam based in?,"Roseau, Minnesota, USA",United States,750,0.0002181,False,0.0,0.0,0.0
+35,"Which documentary is about Finnish rock groups, Adam Clayton Powell or The Saimaa Gesture?",The Saimaa Gesture,The Saimaa Gesture,1032,0.00014745,False,1.0,1.0,1.0
+36,"Who was inducted into the Rock and Roll Hall of Fame, David Lee Roth or Cia Berg?",David Lee Roth,David Lee Roth,562,0.0002244,False,1.0,1.0,1.0
+37,Zimbabwe's Guwe Secondary School has a sister school in what New York cunty?,Nassau County,Nassau County,875,0.00020085,False,1.0,1.0,1.0
+38,"The Royal Commission into Drug Trafficking (1977–1979) or Woodward Royal Commission was a royal commission initiated by the New South Wales Government to investigate drug trafficking in New South Wales, Australia, especially links between the New South Wales Police and Mafia, The Honoured Society, is a Calabrian 'Ndrangheta criminal confederation, started in Melbourne and currently active in all of which country?  ",Australia,Australia,1125,0.00019395,False,1.0,1.0,1.0
+39,"The 337th Flight Test Squadron (337 FLTS) was most recently part of the 46th Test Wing and based at McClellan Air Force Base, a former United States Air Force base located in the North Highlands area of Sacramento County, in which US state?",California,California,1296,0.000159,False,1.0,1.0,1.0
+40,The axial turbojet Pirna 014 was designed by engineers from this German aircraft and aircraft engine manufacturer based in which city?,Dessau,Dessau,8641,0.00013455,False,1.0,1.0,1.0
+41,"Which faith is designated to the University of Providence, private university accredited by the NW association of Schools and Colleges and located in a third largest city in Montana after being passed by Missoula? ",Roman Catholic,Roman Catholic,1125,0.0002049,False,1.0,1.0,1.0
+42,Pauline Henry was known as the vocalist of a very popular cover song. Which album was this song from?,The Joshua Tree,The Chimes,717,0.00018495,False,0.0,0.4,0.4
+43,Guitars for Wounded Warriors is an album that was recorded in the village in which New York county?,Ulster County,Ulster County,718,0.00021945,False,1.0,1.0,1.0
+44,"What American country music singer-songwriter, born in May of 1942, sang a duet with her ex-husband the same year that he released the song ""The Battle?""",Tammy Wynette,Tammy Wynette,1172,0.0002316,False,1.0,1.0,1.0
+45,"Who was born first, Francis Nethersole or Elizabeth Stuart?",Sir Francis Nethersole,Elizabeth Stuart,687,0.0001728,False,0.0,0.0,0.0
+46,What does the Hacker-Pschorr Brewery have to limit in order to comply with German regulations?,ingredients in beer,Ingredients in beer,640,0.00019605,False,1.0,1.0,1.0
+47,"Don Barry Mason was the founder of the Psychedelic Shamanistic Institute (PSI), which other member that's Welsh, that died on 10 April 2016?",Dennis Howard Marks,Howard Marks,592,0.0002253,False,0.0,0.8,0.8
+48,What male actor starred in The Messenger?,Robert Sheehan,Robert Sheehan,828,0.00017115,False,1.0,1.0,1.0
+49,Are Gin and tonic and Paloma both cocktails based on tequila?,no,No,655,0.00014355,False,1.0,1.0,1.0
+50,Who is older Glenn Hughes or Ross Lynch?,Glenn Hughes,Glenn Hughes,1172,0.00018105,False,1.0,1.0,1.0
+51,"In what year was the creator of the current arrangement of the ""Simpson's Theme"" born?","March 28, 1941",1941,578,0.0002193,False,0.0,0.5,0.5
+52,The Southern Railway runs from Vienna to Graz and the border with Slovenia at Spielfeld via the first mountain railway built in Europe to use what kind of track?,standard gauge track,Standard gauge track,671,0.0002244,False,1.0,1.0,1.0
+53,In what show did Cynthia Nixon receive the 2004 Primetime Emmy Award for Outstanding Supporting Actress in a Comedy Series and a Screen Actors Guild Award for her performance?,Sex and the City,Sex and the City,641,0.0002175,False,1.0,1.0,1.0
+54,"Lee Jun-fan played what character in ""The Green Hornet"" television series?",Kato,Kato,703,0.0001866,False,1.0,1.0,1.0
+55,"The 1895/96 Football League season was the eighth in Football League history with Everton, their Goodison Park home, is a football stadium located in Walton, Liverpool, in which country?",England,England,875,0.00021285,False,1.0,1.0,1.0
+56,"A Head Full of Dreams Tour is the seventh tour by Coldplay, and which had it's first show at a stadium that is known as Estadio Unico and is owned by who?",Province of Buenos Aires,Province of Buenos Aires,766,0.000222,False,1.0,1.0,1.0
+57,"Roger Avary (born August 23, 1965) is a Canadian film and television producer, screenwriter and director in the American mass media industry, he wrote the screenplay for Beowulf, a 2007 British-American 3D motion capture epic fantasy film, directed by who?",Robert Zemeckis,Robert Zemeckis,765,0.0002181,False,1.0,1.0,1.0
+58,"The American Pre-Code comedy film featuring an American actress, dancer, and singer, widely known for performing in films and RKO's musical films, was released in what year?",1932,1932,796,0.00015705,False,1.0,1.0,1.0
+59,"An edited version of ""Just the Two of Us"" reached number two on the ""Billboard"" Hot 100 behind a song written and composed by Donna Weiss and Jackie DeShannon which spend how many weeks at No. 1 on the ""Billboard"" hot 100?",nine,Nine weeks,641,0.00024555,False,0.0,0.6667,0.6667
+60,"Which band has more members, Saint Motel or Curve?",Saint Motel,Saint Motel,796,0.00013065,False,1.0,1.0,1.0
+61,"""Funnybot"" is the second episode of the fifteenth season of which American animated television series, created by Trey Parker and Matt Stone?  ",South Park,South Park,842,0.0001923,False,1.0,1.0,1.0
+62,"Which private research university is located in Chestnut Hill, Massachusetts Boston College or Stanford University? ",Boston College,Boston College,1235,0.00019515,False,1.0,1.0,1.0
+63,"What American stage, film, and television actor  who also appeared in a large number of musicals, played Samson in the 1949 film ""Samson and Delilah"".",Victor John Mature,Victor Mature,562,0.0002445,False,0.0,0.8,0.8
+64,Iqaluit Airport and Canadian North are based out of what country?,Canada,Canada,703,0.00018855,False,1.0,1.0,1.0
+65,In what political party was the man who officially opened he Royal Spa Centre in 1972?,Conservative,Conservative Party (UK),937,0.0002043,False,0.0,0.5,0.5
+66,Which Oscar-nominated film was written by the screenwriter who wrote a 1991 romantic drama based upon a screenplay by Sooni Taraporevala?,Salaam Bombay,Salaam Bombay,1062,0.00017115,False,1.0,1.0,1.0
+67,Are both Tim McIlrath and Spike Slawson American punk rock musicians?,yes,Yes.,953,0.00018225,False,1.0,1.0,1.0
+68,"The Golden Globe Award winner for best actor from ""Roseanne"" starred along what actress in Gigantic?",Zooey Deschanel,Zooey Deschanel,1108,0.000234,False,1.0,1.0,1.0
+69,"The expert mentor to the celebrities that perform on ""Splash!"" won the 2009 FINA World Championionship in the individual event at what age? ",15,15,812,0.00022005,False,1.0,1.0,1.0
+70,"Still Da Baddest is the fourth studio album by American rapper Trina, following the poor chart performance, ""I Got a Thang for You"" featuring which American singer/songwriter, record producer, business woman, and television personality, and was born in Oakland, California?",Keyshia Cole,Keyshia Cole,734,0.0002421,False,1.0,1.0,1.0
+71,What profession does Am Rong and Alexandre Rockwell have in common?,filmmaker,Filmmaker,608,0.00015645,False,1.0,1.0,1.0
+72,El Nuevo Cojo and Golf Magazine are both special interest publications but which one is owned by Time Inc?,Golf Magazine,Golf Magazine,844,0.000174,False,1.0,1.0,1.0
+73,Who funds the bowling team that includes the school bus driver for Springfield Elementary School?,Mr. Burns,Mr. Burns,718,0.00019275,False,1.0,1.0,1.0
+74,What city are George Washington University Hospital and MedStar Washington Hospital Center located in?,"Washington, D.C.","Washington, D.C.",765,0.0001923,False,1.0,1.0,1.0
+75,what is the connection between Peter O'Meara and Norman Dike?,Band of Brothers,"Peter O'Meara portrayed Norman Dike in ""Band of Brothers.""",1750,0.00021975,False,0.0,0.5,0.4615
+76,"What author has contributed to such works as ""New Statesmen"", ""The Nation"", and ""The Atlantic"", among others, while also being being associated with Dysteleology?",Christopher Hitchens,Philip Schultz,969,0.0002304,False,0.0,0.0,0.0
+77,Who developed the prototype pacemaker used by the 34th President of the USA?,R Adams Cowley,R Adams Cowley,1983,0.00022695,False,1.0,1.0,1.0
+78,Which publishing company has published Bizarre and a sister publication devoted to the anomalous phenomena popularised by Charles Fort?,Dennis Publishing,Dennis Publishing,687,0.0001815,False,1.0,1.0,1.0
+79,"Who performed the lead single on the album Friends in Low Places, No Fences, that reached #1 on Billboard?",Garth Brooks,Garth Brooks,797,0.00022605,False,1.0,1.0,1.0
+80,Hate to Feel is the tenth track on what Alice in Chains' album that peaked as number six on the Billboard 200?,Dirt,Dirt,2202,0.00022755,False,1.0,1.0,1.0
+81,"The lead singer and guitarist in the Portland, Oregon rock band consisting of John Gourley, Zach Carothers, Kyle O'Quin, Jason Sechrist and Eric Howk, goes by what alias?",The Fantastic The,The Fantastic The,750,0.00020655,False,1.0,1.0,1.0
+82,What year was the winner of the 2016 Marrakesh ePrix born?,1988,1988,734,0.0002241,False,1.0,1.0,1.0
+83,"South Korean actor Kim Yool-ho starred in what 2016 movie directed by Yeon Sang-ho Yeon Sang-ho and starring actors Gong Yoo, Jung Yu-mi, and Ma Dong-seok?",Train to Busan,Train to Busan,1202,0.0001413,False,1.0,1.0,1.0
+84,According to the 2006 census what is the population of the city in which James Iroha Uchechukwu was born ?,"722,664","722,664",782,0.000201,False,1.0,1.0,1.0
+85,What actor in the film D.C. Cab also had a role in the TV series Barney Miller?,Max Gail,Max Gail,734,0.00019635,False,1.0,1.0,1.0
+86,Which industry do Richard Hawley and Chicago's Catherine belong to? ,rock band,Music,780,0.00020595,False,0.0,0.0,0.0
+87,Are Pam Veasey and Jon Jost both American?,yes,Yes,907,0.0001185,False,1.0,1.0,1.0
+88,Maurice Hines and his brother were famous for what?,dancer Gregory Hines,Hot Feet,780,0.00022845,False,0.0,0.0,0.0
+89,Are the New Orleans Outfall Canals the same length as the Augusta Canal?,yes,No.,921,0.00021,False,0.0,0.0,0.0
+90,In which stadium do the teams owned by Myra Kraft's husband play?,Gillette Stadium,Gillette Stadium,1953,0.0001683,False,1.0,1.0,1.0
+91,What southern California based band covered Blue Öyster Cult's Godzilla?,Fu Manchu,Fu Manchu,641,0.0002127,False,1.0,1.0,1.0
+92,"The Swedish-British entertainment studio executive and film executive producer, who was the Executive producer for a 2016 American action thriller film directed by Babak Najafi, currently serve?",CEO of Lionsgate UK & Europe,Zygi Kamasa,671,0.000219,False,0.0,0.0,0.0
+93,"an Emmy Award winner and two-time Tony Award winner, was on the episode 15 of the third season of ""Chuck"". what is her name ?",Swoosie Kurtz,Swoosie Kurtz,1046,0.00016035,False,1.0,1.0,1.0
+94,"What is the current name of the Atlanta Mansion built for the daughter of the 41st Mayor of Atlanta, Georgia?",Lullwater Estate,Lullwater Estate,828,0.00015735,False,1.0,1.0,1.0
+95,Who invented the type of script used in autographs?,the Sumerians,Sumerians,719,0.00021615,False,0.0,0.6667,0.6667
+96,Approximately what percentage of the global population is made up of the ethnic group Princess Fragrant was produced to improve relations with?,17%,17%,827,0.0002148,False,1.0,1.0,1.0
+97,The Boren-McCurdy proposals were partially brought about by which Oklahoma politician in 1992?,David Lyle Boren,David Boren,657,0.0002079,False,0.0,0.8,0.8
+98,The Thoen Stone is on display at a museum in what county?,Lawrence County,Kings County,733,0.00020895,False,0.0,0.5,0.5
+99,"Is Children's National Medical Center or MedStar Washington Hospital Center the largest private hospital in Washington, D.C.?",MedStar Washington Hospital Center,Children's National Medical Center,750,0.0001947,False,0.0,0.25,0.2222

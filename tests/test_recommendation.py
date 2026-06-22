@@ -40,8 +40,8 @@ def test_zero_weights_fall_back_to_default():
 
 def test_quality_first_picks_best_quality_when_costs_close():
     rows = [
-        _run("a", "gpt-4",  {"faithfulness": 0.92, "coherence": 0.90}, cost=0.10, latency=1000),
-        _run("b", "llama",  {"faithfulness": 0.80, "coherence": 0.78}, cost=0.09, latency=900),
+        _run("a", "gpt-4",  {"exact_match": 0.92, "token_f1": 0.90}, cost=0.10, latency=1000),
+        _run("b", "llama",  {"exact_match": 0.80, "token_f1": 0.78}, cost=0.09, latency=900),
     ]
     out = recommend(rows)  # default quality-first
     assert out["recommended"]["model_name"] == "gpt-4"
@@ -49,16 +49,16 @@ def test_quality_first_picks_best_quality_when_costs_close():
 def test_cost_weighting_flips_winner():
     # A is slightly better quality but 100x more expensive; weight cost heavily.
     rows = [
-        _run("a", "gpt-4", {"faithfulness": 0.92}, cost=10.0, latency=1000),
-        _run("b", "llama", {"faithfulness": 0.85}, cost=0.10, latency=1000),
+        _run("a", "gpt-4", {"exact_match": 0.92}, cost=10.0, latency=1000),
+        _run("b", "llama", {"exact_match": 0.85}, cost=0.10, latency=1000),
     ]
     out = recommend(rows, {"quality": 0.1, "cost": 0.9, "latency": 0.0})
     assert out["recommended"]["model_name"] == "llama"
 
 def test_dimension_winners_identified():
     rows = [
-        _run("a", "gpt-4",  {"faithfulness": 0.95}, cost=5.0, latency=3000),
-        _run("b", "llama",  {"faithfulness": 0.70}, cost=0.5, latency=500),
+        _run("a", "gpt-4",  {"exact_match": 0.95}, cost=5.0, latency=3000),
+        _run("b", "llama",  {"exact_match": 0.70}, cost=0.5, latency=500),
     ]
     out = recommend(rows)
     dw = out["dimension_winners"]
@@ -68,8 +68,8 @@ def test_dimension_winners_identified():
 
 def test_rationale_flags_tradeoff_when_winner_isnt_top_quality():
     rows = [
-        _run("a", "gpt-4", {"faithfulness": 0.92}, cost=10.0, latency=1000),
-        _run("b", "llama", {"faithfulness": 0.85}, cost=0.10, latency=800),
+        _run("a", "gpt-4", {"exact_match": 0.92}, cost=10.0, latency=1000),
+        _run("b", "llama", {"exact_match": 0.85}, cost=0.10, latency=800),
     ]
     out = recommend(rows, {"quality": 0.2, "cost": 0.8, "latency": 0.0})
     assert out["recommended"]["model_name"] == "llama"
@@ -87,9 +87,9 @@ def test_empty_rows_safe():
 
 def test_ranking_is_sorted_desc():
     rows = [
-        _run("a", "m1", {"faithfulness": 0.5}, cost=1.0, latency=1000),
-        _run("b", "m2", {"faithfulness": 0.9}, cost=1.0, latency=1000),
-        _run("c", "m3", {"faithfulness": 0.7}, cost=1.0, latency=1000),
+        _run("a", "m1", {"exact_match": 0.5}, cost=1.0, latency=1000),
+        _run("b", "m2", {"exact_match": 0.9}, cost=1.0, latency=1000),
+        _run("c", "m3", {"exact_match": 0.7}, cost=1.0, latency=1000),
     ]
     out = recommend(rows)
     scores = [r["overall_score"] for r in out["ranking"]]

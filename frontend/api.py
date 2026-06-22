@@ -144,7 +144,10 @@ def generate_dataset(project_id: str, body: dict):
 
 
 def generate_dataset_from_docs(project_id: str, params: dict, files: list[tuple]):
-    query = "&".join([f"{k}={v}" for k, v in params.items()])
+    # urlencode so values with spaces/&/= (e.g. a free-text topic) don't corrupt
+    # the query string or get silently truncated.
+    from urllib.parse import urlencode
+    query = urlencode(params)
     return _request(
         "POST",
         f"/projects/{project_id}/datasets/generate-from-docs?{query}",

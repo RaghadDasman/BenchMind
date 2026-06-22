@@ -1,0 +1,25 @@
+{
+  "n": 50,
+  "model": "llama-3.1-8b-instant",
+  "by_strategy": {
+    "top3": {
+      "exact_match": 0.6,
+      "token_f1": 0.6991,
+      "mean_latency_ms": 2650,
+      "cost_per_1k": 0.0201
+    },
+    "top5": {
+      "exact_match": 0.62,
+      "token_f1": 0.728,
+      "mean_latency_ms": 5927,
+      "cost_per_1k": 0.0335
+    },
+    "rerank3": {
+      "exact_match": 0.58,
+      "token_f1": 0.6693,
+      "mean_latency_ms": 3245,
+      "cost_per_1k": 0.0204
+    }
+  },
+  "winner": "top5"
+}

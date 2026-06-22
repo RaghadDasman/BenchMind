@@ -36,13 +36,15 @@ python scripts/see_results.py
 (exact_match=1.0 for a match, lower for partial) · LLM-judge status · RAG service load · a sample comparison table.
 **Files:** `app/evaluators/*`, `app/ingestion/*`, `app/services/rag_service.py`
 
-### 1.2 Unit tests (51 total)
+### 1.2 Unit tests (284 total)
 ```powershell
 pytest tests/ -q
-pytest tests/test_new_evaluators.py -v
+pytest tests/test_metric_trust.py tests/test_recommendation.py tests/test_regression_gate.py -v
 ```
-**You'll see:** `51 passed` overall; the 16 new tests (classification, macro-F1, tool selection/arguments, registry) each `PASSED`.
-**Files:** `app/evaluators/classification.py`, `tool_eval.py`, `instruction_following.py`
+**You'll see:** `284 passed` overall; the trust-gating / recommendation / regression-gate
+suites each `PASSED`.
+**Files:** `app/services/metric_trust.py`, `recommendation.py`, `regression_gate.py`,
+`app/evaluators/*`
 
 ---
 
@@ -64,15 +66,15 @@ docker ps
 ```powershell
 $env:PYTHONPATH="."; python -m alembic upgrade head
 ```
-**You'll see:** the migrations apply up to the head, ending `Running upgrade 0010 -> 0011`.
+**You'll see:** the migrations apply up to the head, ending `Running upgrade 0011 -> 0012`.
 
 Verify everything applied:
 ```powershell
 docker exec backend-postgres-1 psql -U benchmind -d benchmind -c "\dt"
 docker exec backend-postgres-1 psql -U benchmind -d benchmind -c "SELECT version_num FROM alembic_version;"
 ```
-**You'll see:** 18 tables + `version_num = 0011`.
-**Files:** `alembic/versions/0011_*.py` (head), `app/models/__init__.py`
+**You'll see:** 18 tables + `version_num = 0012`.
+**Files:** `alembic/versions/0012_*.py` (head — `baseline_run_id`), `app/models/__init__.py`
 
 ---
 
@@ -122,6 +124,10 @@ Try these in order (each maps to a router/file). After `register`, click **Autho
 | Run + progress + analytics | `POST /runs` → `/progress` → `/analytics` | `routers/evaluations.py` |
 | Reports / export | `/report/csv`, `/export/xlsx`, `/export/pdf`, `/report/plots` | `routers/reports.py`, `exports.py` |
 | Model comparison | `/analytics/comparison` | `routers/reports.py` |
+| **Best-config recommendation** 🆕 | `/analytics/recommendation` | `routers/reports.py` |
+| **Regression gate** 🆕 | `/analytics/regression?candidate_run_id=&baseline_run_id=` | `routers/reports.py` |
+| **Traces (observability)** 🆕 | `/runs/{id}/traces` | `routers/reports.py` |
+| **Fine-tune / preference export** 🆕 | `/runs/{id}/export/finetune`, `/export/preference` | `routers/reports.py` |
 | Experiments (W&B-style) | `/experiments` | `routers/evaluations.py` |
 | RAG | `rag` router | `routers/rag.py` |
 
@@ -160,6 +166,18 @@ python scripts/e2e_demo.py
 python scripts/full_verification.py
 python scripts/demo_rag_and_llm_judge.py
 ```
+
+### 6.4 Real client benchmark + retrieval evaluation 🆕 (needs GROQ/OpenAI key)
+```powershell
+python make_client_results.py        # 100-sample model benchmark → client_results/
+python eval_retrieval.py             # model-free retrieval quality (recall@k / hit@k / full@k)
+python eval_rag_strategies.py        # pick best retrieval strategy by ANSWER accuracy
+```
+**You'll see:** run CSVs + `analytics.json` + 6 charts (via `make_pro_charts.py`); a
+retrieval recall@k table (`retrieval_eval.json`); and the winning strategy — **top-3**
+(`rag_strategies.json`). These regenerate the deliverables in `client_results/`.
+**Verifies:** trust-aware recommendation, model benchmarking, and the two-stage RAG
+methodology (model vs retriever) — see `EVALUATION_NOTES.md` §7–§10.
 
 ---
 
@@ -212,6 +230,10 @@ docker compose down        # stop containers (keeps data)
 | Versioning (dataset / model) 🆕 | Phase 6.1 + Swagger |
 | Pipeline + multi-model | Phase 6 |
 | Reporting + comparison | Phase 8 |
+| **Best-config recommendation** 🆕 | Phase 5 (`/analytics/recommendation`) + 6.4 |
+| **Regression gate (trust-aware)** 🆕 | Phase 5 (`/analytics/regression`) + `scripts/regression_gate.py` |
+| **Metric trust gating** 🆕 | enforced — Phase 1.2 (`test_metric_trust.py`) |
+| **RAG retrieval evaluation** 🆕 | Phase 6.4 (`eval_retrieval.py`) |
 | CI/CD gate 🆕 | Phase 7 |
 | Tool/Agent evaluation 🆕 | Phase 1.2 (unit tests) |
 

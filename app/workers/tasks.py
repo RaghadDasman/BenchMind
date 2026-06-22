@@ -213,19 +213,45 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                                 t0 = time.monotonic()
 
                                 if rag_enabled and rag_service is not None:
-                                    # Prefer the uploaded-document collection index (shared
-                                    # across rows); fall back to per-row HotpotQA
-                                    # metadata.context when no collection was provided.
-                                    # C3: per-row index build is synchronous (embeds
-                                    # docs) — offload it so it doesn't block the loop.
-                                    index = collection_index or await asyncio.to_thread(
-                                        rag_service.build_index_from_hotpot_metadata,
-                                        row.metadata_ or {},
-                                    )
-                                    llm_response = await rag_service.rag_complete(
-                                        index, row.input, llm_service,
-                                        reference=row.expected_output,
-                                    )
+                                    # Per-row context source, in priority order:
+                                    #  1. uploaded DocumentCollection (shared index)
+                                    #  2. HotpotQA structured metadata.context {title,sentences}
+                                    #  3. DataRow.context — the per-row ground-truth context
+                                    #     string used by GENERATED and standard RAG datasets.
+                                    # (3) was previously IGNORED: the worker only read the
+                                    # HotpotQA structure, so a generated RAG dataset got an
+                                    # EMPTY index → empty retrieval → the model answered
+                                    # "I don't know" to every row. C3: build off the loop.
+                                    md_ctx = (row.metadata_ or {}).get("context")
+                                    if collection_index is not None:
+                                        index = collection_index
+                                    elif isinstance(md_ctx, dict) and md_ctx.get("sentences"):
+                                        index = await asyncio.to_thread(
+                                            rag_service.build_index_from_hotpot_metadata,
+                                            row.metadata_ or {})
+                                    elif row.context:
+                                        index = await asyncio.to_thread(
+                                            rag_service.build_index_from_paragraphs,
+                                            [row.context])
+                                    else:
+                                        index = None
+                                        log.warning("rag_row_no_context",
+                                                    run_id=run_id,
+                                                    row_index=getattr(row, "row_index", None),
+                                                    hint="RAG enabled but row has no collection, "
+                                                         "no metadata.context, and no DataRow.context "
+                                                         "→ model will likely answer 'I don't know'")
+                                    if index is not None:
+                                        llm_response = await rag_service.rag_complete(
+                                            index, row.input, llm_service,
+                                            reference=row.expected_output,
+                                        )
+                                    else:
+                                        # No context to ground on — fall back to a plain
+                                        # (non-RAG) call so the row still gets a real answer
+                                        # instead of a forced "I don't know".
+                                        llm_response = await llm_service.ainvoke(
+                                            compiled, reference=row.expected_output)
                                 else:
                                     # reference is used only by the mock provider (C6)
                                     llm_response = await llm_service.ainvoke(

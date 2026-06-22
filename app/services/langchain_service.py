@@ -116,18 +116,22 @@ class LangChainService:
 
         if provider == LLMProvider.openai:
             from langchain_openai import ChatOpenAI
+            from app.config import get_settings as _gs
+            # Fall back to settings (.env) like the Groq branch — pydantic reads
+            # .env into Settings, NOT os.environ, so os.getenv alone misses it.
             return ChatOpenAI(
                 model=self.cfg.model_name,
-                api_key=api_key or os.getenv("OPENAI_API_KEY", ""),
+                api_key=api_key or os.getenv("OPENAI_API_KEY", "") or _gs().openai_api_key,
                 temperature=_temp,
                 max_tokens=extra.get("max_tokens", 1024),
                 seed=_repro["seed_applied"],
             )
         elif provider == LLMProvider.anthropic:
             from langchain_anthropic import ChatAnthropic
+            from app.config import get_settings as _gs
             return ChatAnthropic(
                 model=self.cfg.model_name,
-                api_key=api_key or os.getenv("ANTHROPIC_API_KEY", ""),
+                api_key=api_key or os.getenv("ANTHROPIC_API_KEY", "") or _gs().anthropic_api_key,
                 temperature=_temp,
                 max_tokens=extra.get("max_tokens", 1024),
             )
@@ -167,7 +171,12 @@ class LangChainService:
         dict, which made the @retry a no-op (tenacity never saw an exception)."""
         from langchain_core.messages import HumanMessage
         llm = self._get_llm()
+        # Measure the SUCCESSFUL call alone — inside the retry, so backoff sleeps
+        # and failed attempts are NOT counted. (Bug fix: the outer wrapper timed
+        # the whole retry loop, re-contaminating the C4 "clean inference" metric.)
+        _c0 = time.monotonic()
         result = await llm.ainvoke([HumanMessage(content=prompt)])
+        call_latency_ms = int((time.monotonic() - _c0) * 1000)
         usage  = getattr(result, "usage_metadata", None) or {}
         in_tok  = usage.get("input_tokens",  usage.get("prompt_tokens",     0)) or 0
         out_tok = usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0
@@ -184,6 +193,7 @@ class LangChainService:
             "input_tokens":     in_tok,
             "output_tokens":    out_tok,
             "tokens_estimated": tokens_estimated,
+            "call_latency_ms":  call_latency_ms,   # successful call only (no backoff)
             "model":            self.cfg.model_name,
             "error":            False,
             "error_message":    None,
@@ -218,7 +228,10 @@ class LangChainService:
         t0 = time.monotonic()
         try:
             out = await self._ainvoke_once(prompt)
-            out["latency_ms"] = int((time.monotonic() - t0) * 1000)
+            # latency_ms = CLEAN inference time (the successful call only). wall_ms
+            # = end-to-end incl. retries/backoff, kept for observability.
+            out["wall_ms"] = int((time.monotonic() - t0) * 1000)
+            out["latency_ms"] = out.get("call_latency_ms", out["wall_ms"])
             return out
         except Exception as exc:
             latency = int((time.monotonic() - t0) * 1000)

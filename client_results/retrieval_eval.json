@@ -1,0 +1,28 @@
+{
+  "n": 100,
+  "dataset": "hotpot_qa_distractor_100.json",
+  "gold_docs_per_q": 2,
+  "embedder": "local sentence-transformer",
+  "by_k": {
+    "1": {
+      "recall": 0.44,
+      "hit": 0.88,
+      "full": 0.0
+    },
+    "2": {
+      "recall": 0.695,
+      "hit": 0.96,
+      "full": 0.43
+    },
+    "3": {
+      "recall": 0.76,
+      "hit": 0.98,
+      "full": 0.54
+    },
+    "5": {
+      "recall": 0.845,
+      "hit": 0.99,
+      "full": 0.7
+    }
+  }
+}

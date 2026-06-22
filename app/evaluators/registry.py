@@ -69,6 +69,51 @@ class ExactMatchEvaluator(BaseEvaluator):
         return score, None, {"prediction_norm": _normalize(prediction), "reference_norm": _normalize(reference)}
 
 
+_ARTICLES = {"a", "an", "the"}
+# Negation/polarity tokens (post-_normalize: punctuation stripped, so "didn't"→"didnt").
+_NEGATIONS = {"not", "no", "never", "none", "nor", "cannot", "cant", "wont", "dont",
+              "didnt", "isnt", "arent", "wasnt", "werent", "without", "neither"}
+
+
+def _content_tokens(text: str) -> list[str]:
+    """Normalized tokens with articles dropped (SQuAD-style)."""
+    return [t for t in _normalize(text).split() if t not in _ARTICLES]
+
+
+class RelaxedMatchEvaluator(BaseEvaluator):
+    """
+    Lenient short-answer match for QA (SQuAD / HotpotQA style) — DETERMINISTIC,
+    no LLM judge. Credits a correct answer that differs only by a title, unit
+    qualifier, or extra context, which strict exact_match unfairly scores 0:
+        gold "President Richard Nixon"  · pred "Richard Nixon"   → 1.0
+        gold "6.213 km long"            · pred "6.213 km"        → 1.0
+
+    Rule: 1.0 if normalized-exact, OR one token set is a subset of the other AND
+    both sides have ≥2 content tokens (the ≥2 guard keeps yes/no and single-entity
+    answers strict, so 'no' ⊄ 'no idea' can't sneak a false positive).
+
+    Reported ALONGSIDE strict exact_match (never replaces it) — see
+    EVALUATION_NOTES §3. Trusted (deterministic) so it can drive decisions.
+    """
+    metric_name = "relaxed_match"
+
+    async def evaluate(self, prediction, reference, context):
+        if not reference or prediction is None:
+            return None, "not evaluable (missing reference/data)", {}
+        g, p = _content_tokens(reference), _content_tokens(prediction)
+        if not g:
+            return None, "empty reference after normalization", {}
+        gs, ps = set(g), set(p)
+        exact = (g == p)
+        contained = min(len(gs), len(ps)) >= 2 and (ps <= gs or gs <= ps)
+        # Negation guard: if one side carries a negation the other lacks, the
+        # meaning is inverted ("not guilty" vs "guilty") — never credit it.
+        if contained and (gs & _NEGATIONS) != (ps & _NEGATIONS):
+            contained = False
+        score = 1.0 if (exact or contained) else 0.0
+        return score, None, {"exact": exact, "contained_match": bool(contained)}
+
+
 class TokenF1Evaluator(BaseEvaluator):
     metric_name = "token_f1"
 
@@ -594,6 +639,7 @@ class HallucinationEvaluator(LLMJudgeEvaluator):
 
 _REGISTRY: dict[str, type[BaseEvaluator]] = {
     "exact_match": ExactMatchEvaluator,
+    "relaxed_match": RelaxedMatchEvaluator,
     "token_f1": TokenF1Evaluator,
     "rouge1": lambda: RougeEvaluator("rouge1"),
     "rouge2": lambda: RougeEvaluator("rouge2"),

@@ -18,6 +18,16 @@ from app.ingestion.json_loader import load_json_file
 router = APIRouter(prefix="/projects/{project_id}/datasets", tags=["datasets"])
 
 
+def _provider_for(model: str) -> str:
+    """يستنتج المزوّد من اسم النموذج. يدعم Groq المجاني (لا حاجة لمفتاح مدفوع)."""
+    m = (model or "").lower()
+    if "claude" in m:
+        return "anthropic"
+    if any(x in m for x in ("llama", "mixtral", "gemma", "groq", "qwen", "deepseek")):
+        return "groq"
+    return "openai"
+
+
 @router.post("/", response_model=DatasetResponse, status_code=201,
              dependencies=[Depends(require_member_or_above)])
 async def create_dataset(
@@ -237,8 +247,9 @@ async def generate_dataset(
     name        = body.get("name", "generated-dataset")
     domain      = body.get("domain", "")
     task_type   = body.get("task_type", "OPEN_QA")
-    gen_model   = body.get("generator_model", "gpt-4o-mini")
-    provider    = "anthropic" if "claude" in gen_model.lower() else "openai"
+    gen_model   = body.get("generator_model", "llama-3.3-70b-versatile")
+    # نحترم المزوّد المختار من الواجهة، وإلا نستنتجه من اسم النموذج (يدعم Groq المجاني)
+    provider    = body.get("provider") or _provider_for(gen_model)
 
     if not domain:
         raise ValidationError("domain is required for dataset generation")
@@ -291,7 +302,7 @@ async def generate_dataset_from_docs(
     files: list[UploadFile] = File(...),
     name: str = "generated-rag-dataset",
     questions_per_doc: int = 15,
-    generator_model: str = "gpt-4o-mini",
+    generator_model: str = "llama-3.3-70b-versatile",
     db: AsyncSession = Depends(get_db_with_rls),
     task_type: str = "RAG_GROUNDED_QA",
 ):
@@ -303,7 +314,7 @@ async def generate_dataset_from_docs(
     """
     from app.services.dataset_generation import generate_from_documents, insert_generated_rows
 
-    provider = "anthropic" if "claude" in generator_model.lower() else "openai"
+    provider = _provider_for(generator_model)
 
     # Read uploaded documents
     documents = []
