@@ -62,11 +62,19 @@ class Settings(BaseSettings):
     # LLM_JUDGE_MODEL=llama-3.1-8b-instant to revert if you hit rate limits.
     llm_judge_model: str = "llama-3.3-70b-versatile"
     # ── Judge self-consistency (PRD §15 LLM-as-judge improvements) ──────────
-    # Sample the judge N times and aggregate (median) to reduce the variance of a
-    # small/cheap judge. 1 = single deterministic call (default; zero extra cost).
-    # >1 multiplies judge calls — opt in when accuracy matters more than cost.
-    judge_self_consistency_samples: int = 1
-    judge_sample_temperature: float = 0.7   # temperature for the extra samples
+    # Sample the judge N times and aggregate by MEDIAN to cut the variance of a
+    # non-deterministic judge — and report std/dispersion so a noisy verdict is
+    # visible instead of presented as ground truth.
+    #
+    # Default = 3: this is an EVALUATION platform; the trustworthiness of the
+    # headline judge score is the product, so we pay 3x judge calls for a stable
+    # number rather than ship a single noisy sample. Transient 429s from the extra
+    # calls are now retried (C1), so the free-tier risk is bounded.
+    #
+    # Set LLM_JUDGE_SELF_CONSISTENCY_SAMPLES=1 to revert to a single zero-overhead
+    # call (faster / cheaper, e.g. tight free-tier limits or large datasets).
+    judge_self_consistency_samples: int = 3
+    judge_sample_temperature: float = 0.7   # temperature for the extra (sampled) calls
 
     # ── Embedding ─────────────────────────────────────────────────────────────
     embedding_provider: str = "sentence_transformers"

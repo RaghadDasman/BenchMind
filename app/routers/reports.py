@@ -22,6 +22,8 @@ from app.middleware.auth import get_db_with_rls, require_any_role
 from app.models import EvaluationRun, ModelConfiguration, Dataset
 from app.services.reporting_service import ReportingService
 from app.services.finetune import build_sft_records, build_preference_records, to_jsonl
+from app.services.recommendation import recommend
+from app.services.regression_gate import compare_runs, verdict_line
 from app.core.exceptions import NotFoundError
 
 router = APIRouter(tags=["reports"])
@@ -276,6 +278,17 @@ async def run_comparison(
     if not ids:
         return {"comparison": [], "run_ids": []}
 
+    rows = await _build_comparison_rows(db, ids)
+    return {
+        "comparison": rows,
+        "run_count":  len(rows),
+        "run_ids":    ids,
+    }
+
+
+async def _build_comparison_rows(db: AsyncSession, ids: list[str]) -> list[dict]:
+    """Per-run comparison rows (PRD §7.5). Shared by the comparison table and the
+    best-config recommendation endpoint so both see identical numbers."""
     rows = []
     for rid in ids:
         run = await db.get(EvaluationRun, rid)
@@ -332,12 +345,100 @@ async def run_comparison(
             "rougeL":             metric_map.get("rougeL",           None),
             "run_config":         run.run_config or {},
         })
+    return rows
 
-    return {
-        "comparison": rows,
-        "run_count":  len(rows),
-        "run_ids":    ids,
-    }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Best-config recommendation — PRD §2 + §13 (actionable conclusions)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@comparison_router.get("/projects/{project_id}/analytics/recommendation",
+                       dependencies=[Depends(require_any_role)])
+async def best_config_recommendation(
+    project_id: uuid.UUID,
+    run_ids: str = Query(description="Comma-separated list of run UUIDs to rank"),
+    w_quality: float = Query(default=0.6, ge=0, description="Importance of quality"),
+    w_cost:    float = Query(default=0.2, ge=0, description="Importance of low cost"),
+    w_latency: float = Query(default=0.2, ge=0, description="Importance of low latency"),
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    PRD §2 — "Which model / prompt / RAG configuration performs best?"
+    PRD §13 — actionable conclusions + cost-vs-quality trade-off analysis.
+
+    Ranks the given runs by a weighted blend of quality, cost, and latency, and
+    returns the single recommended run plus a plain-language rationale. Tune the
+    weights to match what the team optimises for (quality-first by default).
+    """
+    ids = [r.strip() for r in run_ids.split(",") if r.strip()]
+    if not ids:
+        return {"recommended": None, "ranking": [], "run_ids": []}
+
+    rows = await _build_comparison_rows(db, ids)
+    result = recommend(rows, {"quality": w_quality, "cost": w_cost, "latency": w_latency})
+    result["run_ids"] = ids
+    result["run_count"] = len(rows)
+    return result
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Regression gate — PRD §7.6 / §13 (does a prompt/RAG change degrade results?)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@comparison_router.get("/projects/{project_id}/analytics/regression",
+                       dependencies=[Depends(require_any_role)])
+async def regression_check(
+    project_id: uuid.UUID,
+    candidate_run_id: uuid.UUID,
+    baseline_run_id: uuid.UUID | None = Query(
+        default=None, description="Baseline run to compare against; defaults to the "
+                                  "candidate run's stored baseline_run_id."),
+    epsilon: float = Query(default=0.02, ge=0, description="Tolerance for deterministic metrics"),
+    judge_epsilon: float = Query(default=0.05, ge=0, description="Tolerance for noisy LLM-judge metrics"),
+    db: AsyncSession = Depends(get_db_with_rls),
+):
+    """
+    PRD §7.6/§13 — fail when a new run regressed vs its baseline.
+
+    Compares the candidate run's aggregate metric vector to the baseline's and
+    returns a per-metric verdict. `passed=false` if ANY metric dropped beyond
+    tolerance (judge metrics get a wider epsilon — they are non-deterministic).
+
+    INTEGRITY GUARD: refuses to compare runs on DIFFERENT datasets — metric means
+    across datasets are not comparable, and a green gate there would be a lie.
+    """
+    candidate = await db.get(EvaluationRun, str(candidate_run_id))
+    if not candidate:
+        raise NotFoundError("Candidate run not found")
+
+    base_id = str(baseline_run_id) if baseline_run_id else (
+        str(candidate.baseline_run_id) if candidate.baseline_run_id else None)
+    if not base_id:
+        return {"passed": None, "reason": "no baseline set (pass baseline_run_id or "
+                "set the run's baseline_run_id)", "candidate_run_id": str(candidate_run_id)}
+
+    baseline = await db.get(EvaluationRun, base_id)
+    if not baseline:
+        raise NotFoundError("Baseline run not found")
+
+    # Integrity guard — same dataset only.
+    if str(baseline.dataset_id) != str(candidate.dataset_id):
+        return {
+            "passed": False,
+            "reason": "dataset_mismatch — baseline and candidate must evaluate the "
+                      "SAME dataset; metric means are otherwise not comparable.",
+            "baseline_dataset_id":  str(baseline.dataset_id),
+            "candidate_dataset_id": str(candidate.dataset_id),
+        }
+
+    rows = await _build_comparison_rows(db, [base_id, str(candidate_run_id)])
+    by_id = {r["run_id"]: r.get("metrics") or {} for r in rows}
+    result = compare_runs(by_id.get(base_id, {}), by_id.get(str(candidate_run_id), {}),
+                          epsilon=epsilon, judge_epsilon=judge_epsilon)
+    result["baseline_run_id"]  = base_id
+    result["candidate_run_id"] = str(candidate_run_id)
+    result["verdict"] = verdict_line(result)
+    return result
 
 
 

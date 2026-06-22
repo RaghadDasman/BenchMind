@@ -198,84 +198,126 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
 
                 async def process_row(row: DataRow) -> None:
                     async with semaphore:
-                        # Each row uses its own session to avoid concurrent flush conflicts
-                        async with Session() as row_db:
-                            await _set_workspace(row_db)   # RLS context for this session
-                            compiled = compile_prompt(prompt_tmpl.content, row)
-                            t0 = time.monotonic()
+                        # C2: a failure on ONE row (DB hiccup, commit conflict,
+                        # unexpected None) must NOT abort the whole run. We isolate
+                        # the row's work in a try, count it as failed if it blows
+                        # up, and ALWAYS advance progress so the run can finish and
+                        # never looks stuck. asyncio.gather(return_exceptions=True)
+                        # below is the second line of defence.
+                        row_is_error = False
+                        try:
+                            # Each row uses its own session to avoid concurrent flush conflicts
+                            async with Session() as row_db:
+                                await _set_workspace(row_db)   # RLS context for this session
+                                compiled = compile_prompt(prompt_tmpl.content, row)
+                                t0 = time.monotonic()
 
-                            if rag_enabled and rag_service is not None:
-                                # Prefer the uploaded-document collection index (shared
-                                # across rows); fall back to per-row HotpotQA
-                                # metadata.context when no collection was provided.
-                                index = collection_index or rag_service.build_index_from_hotpot_metadata(
-                                    row.metadata_ or {}
-                                )
-                                llm_response = await rag_service.rag_complete(
-                                    index, row.input, llm_service
-                                )
-                            else:
-                                llm_response = await llm_service.ainvoke(compiled)
-
-                            latency_ms = int((time.monotonic() - t0) * 1000)
-                            retrieved_context = llm_response.get("retrieved_context")
-
-                            cost = _compute_cost(
-                                model_cfg.provider.value,
-                                model_cfg.model_name,
-                                llm_response.get("input_tokens", 0),
-                                llm_response.get("output_tokens", 0),
-                                pricing_map,
-                            )
-
-                            result = EvaluationResult(
-                                run_id=run.id,
-                                data_row_id=row.id,
-                                output=llm_response.get("content"),
-                                raw_response=llm_response,
-                                latency_ms=latency_ms,
-                                input_tokens=llm_response.get("input_tokens"),
-                                output_tokens=llm_response.get("output_tokens"),
-                                cost_usd=cost,
-                                is_error=llm_response.get("error", False),
-                                error_message=llm_response.get("error_message"),
-                            )
-                            row_db.add(result)
-                            await row_db.flush()
-
-                            eval_context = dict(row.metadata_ or {})
-                            eval_context["input"] = row.input
-                            eval_context["latency_ms"] = latency_ms
-                            eval_context["cost_usd"] = cost
-                            eval_context["input_tokens"] = llm_response.get("input_tokens", 0)
-                            eval_context["output_tokens"] = llm_response.get("output_tokens", 0)
-                            if retrieved_context:
-                                eval_context["retrieved_context"] = retrieved_context
-
-                            for evaluator in evaluators:
-                                try:
-                                    score_val, reasoning, raw = await evaluator.evaluate(
-                                        prediction=llm_response.get("content", ""),
+                                if rag_enabled and rag_service is not None:
+                                    # Prefer the uploaded-document collection index (shared
+                                    # across rows); fall back to per-row HotpotQA
+                                    # metadata.context when no collection was provided.
+                                    # C3: per-row index build is synchronous (embeds
+                                    # docs) — offload it so it doesn't block the loop.
+                                    index = collection_index or await asyncio.to_thread(
+                                        rag_service.build_index_from_hotpot_metadata,
+                                        row.metadata_ or {},
+                                    )
+                                    llm_response = await rag_service.rag_complete(
+                                        index, row.input, llm_service,
                                         reference=row.expected_output,
-                                        context=eval_context,
                                     )
-                                    metric = MetricScore(
-                                        result_id=result.id,
-                                        metric_name=evaluator.metric_name,
-                                        score=score_val,
-                                        reasoning=reasoning,
-                                        raw_output=raw,
+                                else:
+                                    # reference is used only by the mock provider (C6)
+                                    llm_response = await llm_service.ainvoke(
+                                        compiled, reference=row.expected_output
                                     )
-                                    row_db.add(metric)
-                                except Exception as exc:
-                                    log.warning("evaluator_failed", metric=evaluator.metric_name, error=str(exc))
 
-                            await row_db.commit()
+                                # C4: split latency so the stored metric is CLEAN
+                                # model-inference time, not contaminated by retrieval
+                                # + index build. `latency_ms` from ainvoke is the LLM
+                                # call alone; the wrapping clock is the total.
+                                total_latency_ms = int((time.monotonic() - t0) * 1000)
+                                inference_latency_ms = llm_response.get("latency_ms")
+                                retrieval_latency_ms = None
+                                if rag_enabled and inference_latency_ms is not None:
+                                    retrieval_latency_ms = max(0, total_latency_ms - inference_latency_ms)
+                                # The reported metric = inference latency (fair for
+                                # model comparison); fall back to total if missing.
+                                latency_ms = inference_latency_ms if inference_latency_ms is not None else total_latency_ms
+                                llm_response["latency_breakdown"] = {
+                                    "inference_ms": inference_latency_ms,
+                                    "retrieval_ms": retrieval_latency_ms,
+                                    "total_ms":     total_latency_ms,
+                                }
+                                retrieved_context = llm_response.get("retrieved_context")
 
-                            # Atomic progress increment
+                                cost = _compute_cost(
+                                    model_cfg.provider.value,
+                                    model_cfg.model_name,
+                                    llm_response.get("input_tokens", 0),
+                                    llm_response.get("output_tokens", 0),
+                                    pricing_map,
+                                )
+
+                                result = EvaluationResult(
+                                    run_id=run.id,
+                                    data_row_id=row.id,
+                                    output=llm_response.get("content"),
+                                    raw_response=llm_response,
+                                    latency_ms=latency_ms,
+                                    input_tokens=llm_response.get("input_tokens"),
+                                    output_tokens=llm_response.get("output_tokens"),
+                                    cost_usd=cost,
+                                    is_error=llm_response.get("error", False),
+                                    error_message=llm_response.get("error_message"),
+                                )
+                                row_db.add(result)
+                                await row_db.flush()
+
+                                eval_context = dict(row.metadata_ or {})
+                                eval_context["input"] = row.input
+                                eval_context["latency_ms"] = latency_ms              # inference (clean)
+                                eval_context["total_latency_ms"] = total_latency_ms
+                                eval_context["retrieval_latency_ms"] = retrieval_latency_ms
+                                eval_context["cost_usd"] = cost
+                                eval_context["input_tokens"] = llm_response.get("input_tokens", 0)
+                                eval_context["output_tokens"] = llm_response.get("output_tokens", 0)
+                                if retrieved_context:
+                                    eval_context["retrieved_context"] = retrieved_context
+
+                                for evaluator in evaluators:
+                                    try:
+                                        score_val, reasoning, raw = await evaluator.evaluate(
+                                            prediction=llm_response.get("content", ""),
+                                            reference=row.expected_output,
+                                            context=eval_context,
+                                        )
+                                        metric = MetricScore(
+                                            result_id=result.id,
+                                            metric_name=evaluator.metric_name,
+                                            score=score_val,
+                                            reasoning=reasoning,
+                                            raw_output=raw,
+                                        )
+                                        row_db.add(metric)
+                                    except Exception as exc:
+                                        log.warning("evaluator_failed", metric=evaluator.metric_name, error=str(exc))
+
+                                await row_db.commit()
+                                row_is_error = bool(result.is_error)
+                        except Exception as exc:
+                            log.warning("row_processing_failed",
+                                        run_id=run_id,
+                                        row_index=getattr(row, "row_index", None),
+                                        error=str(exc))
+                            row_is_error = True
+
+                        # Progress increment ALWAYS runs (own session), so a row
+                        # error never leaves the run stuck below 100%.
+                        try:
                             async with Session() as upd:
                                 inc = {"processed_rows": EvaluationRun.processed_rows + 1}
-                                if result.is_error:
+                                if row_is_error:
                                     inc["failed_rows"] = EvaluationRun.failed_rows + 1
                                 await upd.execute(
                                     update(EvaluationRun)
@@ -283,8 +325,17 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                                     .values(**inc)
                                 )
                                 await upd.commit()
+                        except Exception as exc:
+                            log.warning("progress_update_failed", run_id=run_id, error=str(exc))
 
-                await asyncio.gather(*[process_row(row) for row in rows])
+                # return_exceptions=True: even if a row somehow still raises, the
+                # remaining rows complete instead of the whole run being cancelled.
+                outcomes = await asyncio.gather(
+                    *[process_row(row) for row in rows], return_exceptions=True
+                )
+                raised = [o for o in outcomes if isinstance(o, BaseException)]
+                if raised:
+                    log.warning("rows_raised_after_guard", run_id=run_id, count=len(raised))
 
                 async with Session() as final_db:
                     r = await final_db.get(EvaluationRun, run_id)

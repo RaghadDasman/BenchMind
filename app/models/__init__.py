@@ -368,6 +368,12 @@ class EvaluationRun(Base):
     # ── PRD Section 9 Advanced: Experiment tracking (W&B-style grouping) ──
     experiment_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tags: Mapped[list] = mapped_column(JSONB, default=list)
+    # ── PRD §7.6/§13: regression gate — the run this one is benchmarked against.
+    # When set, the regression endpoint/CLI compares this run's metric vector to
+    # the baseline and fails CI if any metric regressed beyond tolerance.
+    baseline_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("evaluation_runs.id", ondelete="SET NULL"), nullable=True
+    )
 
     project: Mapped["Project"] = relationship("Project", back_populates="eval_runs")
     prompt_template: Mapped["PromptTemplate"] = relationship("PromptTemplate", back_populates="eval_runs")

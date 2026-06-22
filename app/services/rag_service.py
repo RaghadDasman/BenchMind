@@ -17,6 +17,7 @@ Flow in evaluation pipeline:
 """
 
 from __future__ import annotations
+import asyncio
 import os
 from typing import Any
 import structlog
@@ -27,6 +28,33 @@ SEP = "\n\n"
 
 # Detect if ChromaDB is available and configured
 _CHROMA_DIR = os.getenv("CHROMA_PERSIST_DIR", "")
+
+# C3: process-wide embedding-model cache. Loading a local HuggingFace embedding
+# model takes hundreds of ms; the previous code rebuilt it inside
+# _configure_settings() on EVERY index build — i.e. once per row for per-row
+# HotpotQA indexing — which dominated RAG latency. Cache by (provider, model) so
+# the model is loaded exactly once and reused across rows and runs.
+_EMBED_CACHE: dict[tuple, Any] = {}
+
+
+def _get_embed_model(cfg):
+    """Return a cached embedding model (loaded once per process)."""
+    use_openai = cfg.embedding_provider == "openai" and bool(cfg.openai_api_key)
+    if use_openai:
+        key = ("openai", "text-embedding-ada-002")
+        if key not in _EMBED_CACHE:
+            from llama_index.embeddings.openai import OpenAIEmbedding
+            _EMBED_CACHE[key] = OpenAIEmbedding(api_key=cfg.openai_api_key)
+            log.info("rag_embedding_openai_loaded")
+        return _EMBED_CACHE[key]
+
+    model = cfg.embedding_model or "BAAI/bge-small-en-v1.5"
+    key = ("hf", model)
+    if key not in _EMBED_CACHE:
+        from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+        _EMBED_CACHE[key] = HuggingFaceEmbedding(model_name=model)
+        log.info("rag_embedding_local_loaded", model=model)
+    return _EMBED_CACHE[key]
 
 
 class RAGService:
@@ -59,22 +87,9 @@ class RAGService:
 
         Settings.chunk_size    = self.chunk_size
         Settings.chunk_overlap = self.chunk_overlap
-
-        use_openai = (
-            cfg.embedding_provider == "openai"
-            and bool(cfg.openai_api_key)
-        )
-
-        if use_openai:
-            from llama_index.embeddings.openai import OpenAIEmbedding
-            Settings.embed_model = OpenAIEmbedding(api_key=cfg.openai_api_key)
-            log.info("rag_embedding_openai", model="text-embedding-ada-002")
-        else:
-            # Default: local HuggingFace model — free, works offline
-            from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-            model = cfg.embedding_model or "BAAI/bge-small-en-v1.5"
-            Settings.embed_model = HuggingFaceEmbedding(model_name=model)
-            log.info("rag_embedding_local", model=model)
+        # C3: reuse the cached (singleton) embedding model instead of rebuilding
+        # it on every index construction.
+        Settings.embed_model = _get_embed_model(cfg)
 
     def build_index_from_paragraphs(
         self,
@@ -258,12 +273,16 @@ class RAGService:
         index,
         question: str,
         llm_service,  # LangChainService instance
+        reference: str | None = None,
     ) -> dict[str, Any]:
         """
         Full RAG pipeline: retrieve → build grounded prompt → generate.
         Returns merged generation + retrieval dict for evaluators.
         """
-        retrieval = self.retrieve(index, question)
+        # C3: retrieve() is SYNCHRONOUS (query embedding + vector search on the
+        # local model). Running it directly on the event loop serialised every
+        # "concurrent" RAG row. Offload to a worker thread so rows truly overlap.
+        retrieval = await asyncio.to_thread(self.retrieve, index, question)
         ctx       = retrieval["retrieved_context"]
         prompt    = (
             "Answer the question using ONLY the information in the context below.\n"
@@ -272,7 +291,7 @@ class RAGService:
             f"Question: {question}\n\n"
             "Answer:"
         )
-        generation = await llm_service.ainvoke(prompt)
+        generation = await llm_service.ainvoke(prompt, reference=reference)
         return {
             **generation,
             "retrieved_context": ctx,

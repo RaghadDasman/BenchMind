@@ -17,9 +17,43 @@ import time
 from typing import Any
 
 import structlog
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception
 
 log = structlog.get_logger()
+
+
+# Markers of a TRANSIENT failure worth retrying (rate-limit / overload / network
+# / 5xx). A permanent failure (bad key, 400, model-not-found) is NOT retried —
+# retrying it just burns the rate-limit budget and delays the inevitable error.
+_TRANSIENT_MARKERS = (
+    "rate limit", "ratelimit", "429", "too many requests", "overloaded",
+    "timeout", "timed out", "connection", "connect error", "reset by peer",
+    "temporarily", "service unavailable", "500", "502", "503", "504",
+)
+
+
+def _is_transient(exc: BaseException) -> bool:
+    """True if the exception looks retryable. Errs toward NOT retrying so a
+    permanent error surfaces immediately rather than after 3 doomed attempts."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if status in (408, 429, 500, 502, 503, 504):
+        return True
+    msg = str(exc).lower()
+    return any(m in msg for m in _TRANSIENT_MARKERS)
+
+
+def _estimate_tokens(text: str) -> int:
+    """C5: best-effort token count when the provider returns no usage metadata
+    (Ollama / HuggingFace / custom endpoints). Uses tiktoken's cl100k_base when
+    available, else a ~4-chars-per-token heuristic. Approximate but FAR better
+    than silently recording 0 tokens → $0 cost."""
+    if not text:
+        return 0
+    try:
+        import tiktoken
+        return len(tiktoken.get_encoding("cl100k_base").encode(text))
+    except Exception:
+        return max(1, len(text) // 4)
 
 
 class LangChainService:
@@ -55,9 +89,10 @@ class LangChainService:
         _temp = _repro["effective_temperature"]
 
         # ── Zero-cost mock provider (dry-run benchmarking) ─────────────
-        # Use provider="mock" or model_name="mock" for $0 evaluation.
-        # Returns expected_output as prediction — all deterministic metrics
-        # (ROUGE, exact_match, token_f1) produce REAL scores at zero cost.
+        # Use provider="mock" or model_name="mock" for $0 evaluation. ainvoke()
+        # echoes the caller-supplied `reference` (the gold answer) as the
+        # prediction, so the deterministic metrics (ROUGE / exact_match /
+        # token_f1) compute REAL scores at zero cost. See ainvoke() (C6).
         if provider == LLMProvider.mock or self.cfg.model_name == "mock":
             return None   # handled in ainvoke()
 
@@ -68,7 +103,8 @@ class LangChainService:
             groq_key = api_key or os.getenv("GROQ_API_KEY", "") or _gs().groq_api_key
             kwargs = {
                 "model": self.cfg.model_name,
-                "api_key": api_key or os.getenv("OPENAI_API_KEY", ""),
+                "api_key": groq_key,                              # مفتاح Groq (لا OpenAI)
+                "base_url": "https://api.groq.com/openai/v1",     # نقطة Groq المتوافقة مع OpenAI
                 "temperature": _temp,
                 "max_tokens": extra.get("max_tokens", 1024),
             }
@@ -119,21 +155,58 @@ class LangChainService:
         return self._llm
 
     # ── Core completion ────────────────────────────────────────────────
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=30))
-    async def ainvoke(self, prompt: str) -> dict[str, Any]:
-        """
-        Invoke the LLM and return a normalized response dict.
-        Normalized response dict consumed by the evaluation pipeline.
-        """
+    @retry(
+        reraise=True,                                   # surface the real error after retries
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=20),
+        retry=retry_if_exception(_is_transient),        # ONLY retry transient failures
+    )
+    async def _ainvoke_once(self, prompt: str) -> dict[str, Any]:
+        """One LLM call. RAISES on failure so tenacity (above) can actually retry
+        transient errors — the previous design caught here and returned an error
+        dict, which made the @retry a no-op (tenacity never saw an exception)."""
         from langchain_core.messages import HumanMessage
         llm = self._get_llm()
+        result = await llm.ainvoke([HumanMessage(content=prompt)])
+        usage  = getattr(result, "usage_metadata", None) or {}
+        in_tok  = usage.get("input_tokens",  usage.get("prompt_tokens",     0)) or 0
+        out_tok = usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0
+        # C5: provider gave no usage → estimate locally so cost isn't a silent $0.
+        tokens_estimated = False
+        if in_tok == 0:
+            in_tok = _estimate_tokens(prompt)
+            tokens_estimated = True
+        if out_tok == 0:
+            out_tok = _estimate_tokens(result.content or "")
+            tokens_estimated = True
+        return {
+            "content":          result.content,
+            "input_tokens":     in_tok,
+            "output_tokens":    out_tok,
+            "tokens_estimated": tokens_estimated,
+            "model":            self.cfg.model_name,
+            "error":            False,
+            "error_message":    None,
+        }
 
-        # Mock provider: zero-cost dry-run — returns a static placeholder so
-        # the pipeline completes and deterministic metrics get real data via
-        # the expected_output field (set by the caller's eval context).
+    async def ainvoke(self, prompt: str, reference: str | None = None) -> dict[str, Any]:
+        """
+        Invoke the LLM and return a normalized response dict. Transient failures
+        (429 / 5xx / network) are retried with exponential backoff via
+        `_ainvoke_once`; only a final, exhausted or permanent failure is recorded
+        as an error row.
+
+        `reference` is used ONLY by the mock provider (C6): a zero-cost dry-run
+        echoes the gold answer so the deterministic metrics (ROUGE / exact_match /
+        token_f1) score a real 1.0 and the whole metric path is exercised. Without
+        it the old mock returned "[MOCK]" → every deterministic metric ≈ 0, so the
+        dry-run validated nothing despite the docstring claiming otherwise.
+        """
+        llm = self._get_llm()
+
         if llm is None:
             return {
-                "content":       "[MOCK]",
+                "content":       reference if reference is not None else "[MOCK]",
                 "input_tokens":  0,
                 "output_tokens": 0,
                 "latency_ms":    0,
@@ -142,26 +215,18 @@ class LangChainService:
                 "error_message": None,
             }
 
-        t0   = time.monotonic()
+        t0 = time.monotonic()
         try:
-            result    = await llm.ainvoke([HumanMessage(content=prompt)])
-            latency   = int((time.monotonic() - t0) * 1000)
-            usage     = getattr(result, "usage_metadata", None) or {}
-            return {
-                "content":       result.content,
-                "input_tokens":  usage.get("input_tokens",  usage.get("prompt_tokens",     0)),
-                "output_tokens": usage.get("output_tokens", usage.get("completion_tokens", 0)),
-                "latency_ms":    latency,
-                "model":         self.cfg.model_name,
-                "error":         False,
-                "error_message": None,
-            }
+            out = await self._ainvoke_once(prompt)
+            out["latency_ms"] = int((time.monotonic() - t0) * 1000)
+            return out
         except Exception as exc:
             latency = int((time.monotonic() - t0) * 1000)
             log.exception(
                 "langchain_invoke_failed",
                 error=str(exc),
                 error_type=type(exc).__name__,
+                transient=_is_transient(exc),
                 model=self.cfg.model_name,
                 provider=getattr(self.cfg.provider, "value", str(self.cfg.provider)),
                 api_key_ref=getattr(self.cfg, "api_key_ref", None),
