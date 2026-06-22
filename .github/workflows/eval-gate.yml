@@ -24,6 +24,9 @@ on:
 jobs:
   eval-gate:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend   # monorepo: backend code lives under backend/
     env:
       BENCHMIND_URL: ${{ secrets.BENCHMIND_URL }}
       BENCHMIND_TOKEN: ${{ secrets.BENCHMIND_TOKEN }}
