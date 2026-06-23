@@ -183,6 +183,8 @@ async def fire_webhooks_for_run(
                     dispatched += 1
 
             if dispatched:
-                log.info("webhooks_dispatched", event=event, run_id=run_id, count=dispatched)
+                # NB: don't pass event= to the logger — "event" is structlog's
+                # reserved key for the message itself (collision → TypeError).
+                log.info("webhooks_dispatched", event_name=event, run_id=run_id, count=dispatched)
     finally:
         await engine.dispose()

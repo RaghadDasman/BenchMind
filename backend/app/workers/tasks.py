@@ -76,6 +76,21 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                 {"w": str(workspace_id)},
             )
 
+    async def _resolve_ws_id() -> str | None:
+        """Workspace id for webhook dispatch. Prefer the task arg; otherwise look
+        it up via the run's project in a fresh session. We do NOT read
+        run.project.workspace_id — that lazy-loads a relationship in the worker's
+        async context and raises `greenlet_spawn has not been called`, which is
+        why webhooks silently never fired."""
+        if workspace_id:
+            return str(workspace_id)
+        async with Session() as ws_db:
+            val = await ws_db.scalar(_text(
+                "SELECT p.workspace_id FROM projects p "
+                "JOIN evaluation_runs r ON r.project_id = p.id WHERE r.id = :rid"
+            ), {"rid": run_id})
+            return str(val) if val else None
+
     _VAR_PATTERN = re.compile(r"\{\{(\w+)\}\}")
 
     def compile_prompt(template: str, row) -> str:
@@ -373,7 +388,6 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                     if r:
                         r.status = RunStatus.completed
                         r.completed_at = datetime.now(timezone.utc)
-                        workspace_id = str(r.workspace_id) if hasattr(r, "workspace_id") else None
                         await final_db.commit()
 
                 log.info("run_completed", run_id=run_id, rows=len(rows))
@@ -381,7 +395,7 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                 # Fire webhooks — non-blocking, dispatched to Celery
                 try:
                     from app.workers.webhook import fire_webhooks_for_run
-                    ws_id = str(run.project.workspace_id) if hasattr(run, "project") else None
+                    ws_id = await _resolve_ws_id()
                     if ws_id:
                         await fire_webhooks_for_run(
                             workspace_id=ws_id,
@@ -407,7 +421,7 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                 # Fire failure webhook — non-blocking
                 try:
                     from app.workers.webhook import fire_webhooks_for_run
-                    ws_id = str(run.project.workspace_id) if hasattr(run, "project") else None
+                    ws_id = await _resolve_ws_id()
                     if ws_id:
                         await fire_webhooks_for_run(
                             workspace_id=ws_id,
