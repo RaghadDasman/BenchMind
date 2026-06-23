@@ -275,6 +275,7 @@ async def generate_from_documents(
         pairs = _extract_json(resp.get("content", "")) or []
         if not isinstance(pairs, list):
             continue
+        pairs = pairs[:questions_per_doc]   # enforce requested count (LLM may over-generate)
         total_generated += len(pairs)
 
         for p in pairs:
@@ -295,12 +296,13 @@ async def generate_from_documents(
         "rows_generated": total_generated,
         "rows_kept":      len(all_rows),
         "documents_used": len(documents),
+        "error":          None if all_rows else "No grounded QA rows were generated from the uploaded documents",
     }
 
 
 async def insert_generated_rows(rows: list[dict], dataset_id: str, db) -> int:
     """Insert generated DataRow dicts into the database. Returns count inserted."""
-    from app.models import DataRow
+    from app.models import DataRow, Dataset
 
     count = 0
     for r in rows:
@@ -315,5 +317,11 @@ async def insert_generated_rows(rows: list[dict], dataset_id: str, db) -> int:
         )
         db.add(row)
         count += 1
+    # Update the dataset's row_count + mark imported so the UI shows the real
+    # number of rows instead of 0 (the "rows zero" bug after generation).
+    ds = await db.get(Dataset, uuid.UUID(dataset_id))
+    if ds is not None:
+        ds.row_count = (ds.row_count or 0) + count
+        ds.is_imported = True
     await db.commit()
     return count

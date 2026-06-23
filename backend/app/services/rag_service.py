@@ -51,8 +51,25 @@ def _get_embed_model(cfg):
     model = cfg.embedding_model or "BAAI/bge-small-en-v1.5"
     key = ("hf", model)
     if key not in _EMBED_CACHE:
-        from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-        _EMBED_CACHE[key] = HuggingFaceEmbedding(model_name=model)
+        # The huggingface embedding import is occasionally flaky on first use in a
+        # worker (heavy lazy load of torch/transformers can raise a spurious
+        # "No module named 'llama_index.embeddings.huggingface'"). Retry a few
+        # times with invalidate_caches — it succeeds on a subsequent attempt.
+        import importlib, time as _t
+        HFE, err = None, None
+        for _attempt in range(5):
+            try:
+                HFE = importlib.import_module(
+                    "llama_index.embeddings.huggingface").HuggingFaceEmbedding
+                break
+            except Exception as e:   # noqa: BLE001
+                err = e
+                log.warning("rag_embed_import_retry", attempt=_attempt + 1, error=repr(e))
+                importlib.invalidate_caches()
+                _t.sleep(0.5)
+        if HFE is None:
+            raise RuntimeError(f"embedding import failed after 5 retries: {err!r}")
+        _EMBED_CACHE[key] = HFE(model_name=model)
         log.info("rag_embedding_local_loaded", model=model)
     return _EMBED_CACHE[key]
 

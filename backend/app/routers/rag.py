@@ -26,10 +26,12 @@ import uuid
 import itertools
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text, func
+import logging
+import traceback
 
 from app.middleware.auth import get_db_with_rls, require_any_role, require_member_or_above
 from app.models import (
@@ -218,11 +220,13 @@ async def launch_rag_comparison(
     llm_provider     = body.get("llm_provider",     "openai")
     experiment_name  = body.get("experiment_name",  "rag-config-comparison")
     prompt_id        = body.get("prompt_template_id")
+    max_rows         = body.get("max_rows")
 
     # Validate dataset
     dataset = await db.get(Dataset, dataset_id)
     if not dataset:
         raise NotFoundError("Dataset not found")
+    run_total_rows = min(dataset.row_count, int(max_rows)) if max_rows else dataset.row_count
 
     # Get or create a prompt template
     if not prompt_id:
@@ -309,7 +313,8 @@ async def launch_rag_comparison(
             prompt_template_id=uuid.UUID(prompt_id),
             eval_template_id=existing_tmpl.id,
             status=RunStatus.pending,
-            total_rows=0,
+            total_rows=run_total_rows,
+            max_rows=int(max_rows) if max_rows else None,
             experiment_name=experiment_name,
             tags=["rag-comparison", f"chunk:{chunk_size}", f"k:{top_k}", emb_model.split("/")[-1]],
             run_config={
@@ -373,93 +378,109 @@ async def rank_rag_configs(
 
     Returns runs ranked from best to worst, with the winning config highlighted.
     """
-    ids = [r.strip() for r in run_ids.split(",") if r.strip()]
-    if not ids:
-        return {"rankings": [], "best_config": None}
+    try:
+        ids = [r.strip() for r in run_ids.split(",") if r.strip()]
+        if not ids:
+            return {"rankings": [], "best_config": None}
 
-    results = []
-    for rid in ids:
-        run = await db.get(EvaluationRun, rid)
-        if not run or run.status != RunStatus.completed:
-            continue
+        results = []
+        for rid in ids:
+            run = await db.get(EvaluationRun, rid)
+            if not run:
+                continue
 
-        # Per-run metric averages
-        metric_q = (await db.execute(text("""
-            SELECT metric_name, AVG(score) AS mean_score
-            FROM metric_scores ms
-            JOIN evaluation_results er ON er.id = ms.result_id
-            WHERE er.run_id = :rid
-            GROUP BY metric_name
-        """), {"rid": rid})).fetchall()
-        metrics = {r.metric_name: float(r.mean_score or 0) for r in metric_q}
+            config = run.run_config or {}
+            status = run.status.value
+            # Avoid accessing relationship attributes (async ORM) — fetch model_config by id
+            fallback = await db.get(ModelConfiguration, run.model_config_id) if run.model_config_id else None
 
-        # Efficiency
-        eff = (await db.execute(text("""
-            SELECT COALESCE(SUM(cost_usd),0)  AS total_cost,
-                   COALESCE(AVG(latency_ms),0) AS mean_latency
-            FROM evaluation_results WHERE run_id = :rid
-        """), {"rid": rid})).fetchone()
+            if run.status == RunStatus.completed:
+                metric_q = (await db.execute(text("""
+                    SELECT metric_name, AVG(score) AS mean_score
+                    FROM metric_scores ms
+                    JOIN evaluation_results er ON er.id = ms.result_id
+                    WHERE er.run_id = :rid
+                    GROUP BY metric_name
+                """), {"rid": rid})).fetchall()
+                metrics = {r.metric_name: float(r.mean_score or 0) for r in metric_q}
 
-        config = run.run_config or {}
-        results.append({
-            "run_id":          rid,
-            "config_label":    config.get("config_label", rid[:8]),
-            "chunk_size":      config.get("chunk_size"),
-            "chunk_overlap":   config.get("chunk_overlap"),
-            "top_k":           config.get("top_k"),
-            "embedding_model": config.get("embedding_model"),
-            "rag_faithfulness":    metrics.get("rag_faithfulness", 0),
-            "rag_hallucination":   metrics.get("rag_hallucination", 0),
-            "rag_answer_relevance":metrics.get("rag_answer_relevance", 0),
-            "mean_latency_ms": float(eff.mean_latency) if eff else 0,
-            "total_cost_usd":  float(eff.total_cost)   if eff else 0,
-        })
+                eff = (await db.execute(text("""
+                    SELECT COALESCE(SUM(cost_usd),0)  AS total_cost,
+                           COALESCE(AVG(latency_ms),0) AS mean_latency
+                    FROM evaluation_results WHERE run_id = :rid
+                """), {"rid": rid})).fetchone()
+            else:
+                metrics = {
+                    "rag_faithfulness": 0,
+                    "rag_hallucination": 0,
+                    "rag_answer_relevance": 0,
+                }
+                eff = None
 
-    if not results:
-        return {"rankings": [], "best_config": None, "message": "No completed runs found"}
+            results.append({
+                "run_id":          rid,
+                "status":          status,
+                "config_label":    config.get("config_label") or (fallback and getattr(fallback, "name", rid[:8])) or rid[:8],
+                "chunk_size":      config.get("chunk_size") or (fallback and getattr(fallback, "rag_chunk_size", None)),
+                "chunk_overlap":   config.get("chunk_overlap") or (fallback and getattr(fallback, "chunk_overlap", None)),
+                "top_k":           config.get("top_k") or (fallback and getattr(fallback, "rag_top_k", None)),
+                "embedding_model": config.get("embedding_model") or (fallback and getattr(fallback, "embedding_model", None)),
+                "rag_faithfulness":    metrics.get("rag_faithfulness", 0),
+                "rag_hallucination":   metrics.get("rag_hallucination", 0),
+                "rag_answer_relevance":metrics.get("rag_answer_relevance", 0),
+                "mean_latency_ms": float(eff.mean_latency) if eff else 0,
+                "total_cost_usd":  float(eff.total_cost)   if eff else 0,
+            })
 
-    # Normalise latency and cost (0=worst, 1=best)
-    max_lat  = max(r["mean_latency_ms"] for r in results) or 1
-    max_cost = max(r["total_cost_usd"]  for r in results) or 1
+        if not results:
+            return {"rankings": [], "best_config": None, "message": "No completed runs found"}
 
-    for r in results:
-        lat_score  = 1 - (r["mean_latency_ms"] / max_lat)
-        cost_score = 1 - (r["total_cost_usd"]  / max_cost)
-        # Composite score (weighted)
-        r["composite_score"] = round(
-            0.40 * r["rag_faithfulness"]
-            + 0.25 * r["rag_answer_relevance"]
-            + 0.20 * (1 - r["rag_hallucination"])
-            + 0.10 * lat_score
-            + 0.05 * cost_score,
-            4,
-        )
-        r["latency_score"]   = round(lat_score, 4)
-        r["cost_score"]      = round(cost_score, 4)
+        # Normalise latency and cost (0=worst, 1=best)
+        max_lat  = max(r["mean_latency_ms"] for r in results) or 1
+        max_cost = max(r["total_cost_usd"]  for r in results) or 1
 
-    # Sort best first
-    rankings = sorted(results, key=lambda x: x["composite_score"], reverse=True)
-    for i, r in enumerate(rankings):
-        r["rank"] = i + 1
+        for r in results:
+            lat_score  = 1 - (r["mean_latency_ms"] / max_lat)
+            cost_score = 1 - (r["total_cost_usd"]  / max_cost)
+            # Composite score (weighted)
+            r["composite_score"] = round(
+                0.40 * r["rag_faithfulness"]
+                + 0.25 * r["rag_answer_relevance"]
+                + 0.20 * (1 - r["rag_hallucination"])
+                + 0.10 * lat_score
+                + 0.05 * cost_score,
+                4,
+            )
+            r["latency_score"]   = round(lat_score, 4)
+            r["cost_score"]      = round(cost_score, 4)
 
-    best = rankings[0]
-    return {
-        "experiment": f"project/{project_id}",
-        "total_configs": len(rankings),
-        "rankings": rankings,
-        "best_config": {
-            "rank":            1,
-            "config_label":    best["config_label"],
-            "chunk_size":      best["chunk_size"],
-            "chunk_overlap":   best["chunk_overlap"],
-            "top_k":           best["top_k"],
-            "embedding_model": best["embedding_model"],
-            "composite_score": best["composite_score"],
-            "rag_faithfulness":best["rag_faithfulness"],
-            "rag_hallucination":best["rag_hallucination"],
-        },
-        "scoring_formula": (
-            "composite = 0.40×faithfulness + 0.25×answer_relevance "
-            "+ 0.20×(1−hallucination) + 0.10×latency_score + 0.05×cost_score"
-        ),
-    }
+        # Sort best first
+        rankings = sorted(results, key=lambda x: x["composite_score"], reverse=True)
+        for i, r in enumerate(rankings):
+            r["rank"] = i + 1
+
+        best = rankings[0]
+        return {
+            "experiment": f"project/{project_id}",
+            "total_configs": len(rankings),
+            "rankings": rankings,
+            "best_config": {
+                "rank":            1,
+                "config_label":    best["config_label"],
+                "chunk_size":      best["chunk_size"],
+                "chunk_overlap":   best["chunk_overlap"],
+                "top_k":           best["top_k"],
+                "embedding_model": best["embedding_model"],
+                "composite_score": best["composite_score"],
+                "rag_faithfulness":best["rag_faithfulness"],
+                "rag_hallucination":best["rag_hallucination"],
+            },
+            "scoring_formula": (
+                "composite = 0.40×faithfulness + 0.25×answer_relevance "
+                "+ 0.20×(1−hallucination) + 0.10×latency_score + 0.05×cost_score"
+            ),
+        }
+    except Exception as e:
+        tb = traceback.format_exc()
+        logging.exception("Error in rank_rag_configs")
+        raise HTTPException(status_code=500, detail=tb)

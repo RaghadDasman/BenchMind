@@ -406,6 +406,10 @@ def _load_user():
     ok, data = api.me()
     if ok:
         st.session_state["user"] = data
+    else:
+        api.logout()
+        st.session_state["_clear_pending"] = True
+        st.experimental_rerun()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -491,6 +495,42 @@ def page_dashboard():
         except Exception:
             st.json(per_day)
 
+    # ── أحدث التشغيلات للمشروع الحالي (نشاط المشاريع المنفّذة) ──────────────
+    st.markdown(f"### {t('recent_runs')}")
+    proj = st.session_state.get("current_project")
+    if not proj:
+        st.info(t("select_project_dash"))
+    else:
+        rok, rdata = api.list_runs(proj["id"], page=1, page_size=10)
+        runs = rdata.get("items", []) if rok else []
+        if runs:
+            view = [{
+                t("col_status"):  r.get("status"),
+                t("col_rows"):    f"{r.get('processed_rows', 0)}/{r.get('total_rows', 0)}",
+                t("col_failed"):  r.get("failed_rows", 0),
+                t("col_created"): (r.get("created_at") or "")[:19].replace("T", " "),
+                "run": (r.get("id") or "")[:8],
+            } for r in runs]
+            st.dataframe(view, use_container_width=True, hide_index=True)
+        else:
+            st.info(t("no_runs_yet"))
+
+    # ── أحدث المشاريع في مساحة العمل ──────────────────────────────────────
+    st.markdown(f"### {t('recent_projects')}")
+    pok, pdata = api.list_projects(page=1, page_size=10)
+    projects = pdata.get("items", []) if pok else []
+    if not pok:
+        st.error(f"{t('fetch_projects_failed')}: {pdata}")
+    elif projects:
+        project_view = [{
+            t("col_project_name"):  p.get("name", "—"),
+            t("col_description"):   p.get("description", "—"),
+            t("col_created"):       (p.get("created_at") or "")[:19].replace("T", " "),
+        } for p in projects]
+        st.dataframe(project_view, use_container_width=True, hide_index=True)
+    else:
+        st.info(t("no_projects"))
+
 
 def page_projects():
     page_header(t("proj_eyebrow"), t("nav_projects"), t("proj_sub"))
@@ -533,24 +573,11 @@ def page_datasets():
     ds_ok, ds_data = api.list_datasets(pid)
     datasets = ds_data.get("items", []) if ds_ok else []
 
-    tabs = st.tabs([t("ds_tab_empty"), t("ds_tab_synth"), t("ds_tab_docs"),
+    tabs = st.tabs([t("ds_tab_synth"), t("ds_tab_docs"),
                     t("ds_tab_json"), t("ds_tab_hf")])
 
-    # 1) إنشاء فارغة
+    # 1) توليد اصطناعي من مجال
     with tabs[0]:
-        with st.form("ds_empty"):
-            name = st.text_input(t("name"))
-            task = st.selectbox(t("task_type"), TASK_TYPES)
-            desc = st.text_area(t("description_opt"))
-            if st.form_submit_button(t("create_btn")) and name:
-                ok, data = api.create_dataset(pid, {"name": name, "task_type": task,
-                                                    "description": desc or None})
-                st.success(t("created")) if ok else st.error(data)
-                if ok:
-                    st.rerun()
-
-    # 2) توليد اصطناعي من مجال
-    with tabs[1]:
         with st.form("ds_synth"):
             name = st.text_input(t("ds_name_gen"), key="syn_name")
             domain = st.text_input(t("synth_domain"), placeholder="medical triage, tax law…")
@@ -573,8 +600,8 @@ def page_datasets():
                 else:
                     st.error(data)
 
-    # 3) توليد من مستندات (PDF/TXT)
-    with tabs[2]:
+    # 2) توليد من مستندات (PDF/TXT)
+    with tabs[1]:
         with st.form("ds_docs"):
             name = st.text_input(t("ds_name_gen"), key="doc_name")
             files = st.file_uploader(t("docs_upload"), type=["pdf", "txt"],
@@ -593,38 +620,45 @@ def page_datasets():
                 else:
                     st.error(data)
 
-    # 4) رفع JSON إلى مجموعة موجودة
-    with tabs[3]:
-        if not datasets:
-            st.info(t("no_datasets"))
-        else:
-            names = {d["name"]: d["id"] for d in datasets}
-            with st.form("ds_json"):
-                target = st.selectbox(t("ds_tab_json"), list(names))
-                jf = st.file_uploader(t("json_upload"), type=["json"], key="json_file")
-                if st.form_submit_button(t("upload_btn")) and jf:
-                    ok, data = api.import_json(pid, names[target], jf.name, jf.getvalue())
-                    if ok:
-                        st.success(f"{t('created')} — {data.get('rows_imported', 0)} rows")
+    # 3) رفع JSON — ينشئ المجموعة ويملؤها في خطوة واحدة
+    with tabs[2]:
+        with st.form("ds_json"):
+            name = st.text_input(t("name"), key="json_name")
+            task = st.selectbox(t("task_type"), TASK_TYPES, key="json_task")
+            jf = st.file_uploader(t("json_upload"), type=["json"], key="json_file")
+            if st.form_submit_button(t("upload_btn")) and name and jf:
+                ok, data = api.create_dataset(pid, {"name": name, "task_type": task})
+                if ok:
+                    ok2, d2 = api.import_json(pid, data["id"], jf.name, jf.getvalue())
+                    if ok2:
+                        st.success(f"{t('created')} — {d2.get('rows_imported', 0)} rows")
                         st.rerun()
                     else:
-                        st.error(data)
+                        st.error(d2)
+                else:
+                    st.error(data)
 
-    # 5) استيراد من HuggingFace
-    with tabs[4]:
+    # 4) استيراد من HuggingFace
+    with tabs[3]:
         with st.form("ds_hf"):
             name = st.text_input(t("name"), key="hf_name")
             task = st.selectbox(t("task_type"), TASK_TYPES, key="hf_task")
             hf = st.text_input(t("hf_identifier"), placeholder="truthfulqa/truthful_qa")
+            st.caption(t("hf_help"))
             c1, c2, c3 = st.columns(3)
-            subset = c1.text_input("Subset")
+            subset = c1.text_input("Subset", help=t("hf_subset_help"))
             split = c2.text_input("Split", value="validation")
             max_rows = c3.number_input(t("max_rows"), 1, 200000, 100)
             if st.form_submit_button(t("import_btn")) and name and hf:
+                # Accept a pasted hub URL (https://huggingface.co/datasets/owner/name)
+                # and reduce it to the "owner/name" identifier the API expects.
+                hf_id = hf.strip().rstrip("/")
+                if "huggingface.co" in hf_id:
+                    hf_id = hf_id.split("/datasets/")[-1].split("/tree/")[0].split("?")[0]
                 ok, data = api.create_dataset(pid, {"name": name, "task_type": task,
-                                                    "hf_identifier": hf})
+                                                    "hf_identifier": hf_id})
                 if ok:
-                    body = {"hf_identifier": hf, "split": split, "max_rows": int(max_rows)}
+                    body = {"hf_identifier": hf_id, "split": split, "max_rows": int(max_rows)}
                     if subset:
                         body["subset"] = subset
                     ok2, d2 = api.import_huggingface(pid, data["id"], body)
@@ -1129,6 +1163,7 @@ def page_rag():
             c5, c6 = st.columns(2)
             llm_model = c5.text_input(t("model_name_label"), value="llama-3.3-70b-versatile")
             llm_provider = c6.selectbox(t("provider"), PROVIDERS, index=PROVIDERS.index("groq"))
+            max_rows = st.number_input(t("max_rows_all"), 0, 200000, 0, key="rag_max_rows")
             exp = st.text_input(t("experiment_name"), value="rag-config-comparison")
             # عدّاد التشغيلات المتوقعة من المصفوفة (مكمّلة من نسخة الريبو)
             _n_runs = (len(chunk_sizes or [256]) * len(overlaps or [64])
@@ -1142,6 +1177,8 @@ def page_rag():
                         "experiment_name": exp}
                 if pr_name != "—":
                     body["prompt_template_id"] = prompts[pr_name]
+                if max_rows > 0:
+                    body["max_rows"] = int(max_rows)
                 ok, d = api.launch_rag_comparison(pid, body)
                 if ok:
                     st.session_state["rag_run_ids"] = [r["run_id"] for r in d.get("runs", [])]
