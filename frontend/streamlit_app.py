@@ -736,10 +736,10 @@ def page_model_configs():
 
 
 # Selectable metrics — curated to cover the SDA requirements (§7.4 core + §8 task
-# types, including the optional §8.7 tool/agent), grouped by section. Operational
-# metrics (latency/cost) are captured automatically per run and shown in
-# analytics, so they are NOT selectable here. (bleu, a custom plugin §9, is
-# supported by the backend but left out — add it if you want it surfaced too.)
+# types), grouped by section. Operational metrics (latency/cost) are captured
+# automatically per run and shown in analytics, so they are NOT selectable here.
+# Tool/agent (§8.7, optional) + bleu (plugin) are supported by the backend but
+# intentionally left out of this UI list to keep it focused.
 METRIC_CHOICES = [
     # §8.1 Open QA (rule-based)
     "exact_match", "relaxed_match", "token_f1",
@@ -758,9 +758,6 @@ METRIC_CHOICES = [
     "multi_turn_coherence", "multi_turn_consistency",
     # §8.3 classification
     "classification_accuracy",
-    # §8.7 tool / agent evaluation (optional)
-    "tool_selection_accuracy", "tool_argument_match",
-    "agent_goal_success", "agent_tool_validity", "agent_trajectory_efficiency",
 ]
 
 
