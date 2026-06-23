@@ -735,10 +735,28 @@ def page_model_configs():
         card(title, meta, m["id"])
 
 
+# Selectable metrics — curated to cover the SDA requirements (§7.4 core + §8 task
+# types), grouped by section. Operational metrics (latency/cost) are captured
+# automatically per run and shown in analytics, so they are NOT selectable here.
+# Tool/agent (§8.7, optional) + bleu (plugin) are supported by the backend but
+# left out of this list to keep it focused; add them if you want full coverage.
 METRIC_CHOICES = [
-    "exact_match", "token_f1", "coherence", "answer_relevance", "faithfulness",
-    "toxicity", "bias", "guardrail_compliance", "instruction_following",
-    "bertscore", "rag_faithfulness", "rag_hallucination", "rag_answer_relevance",
+    # §8.1 Open QA (rule-based)
+    "exact_match", "relaxed_match", "token_f1",
+    # §7.4 core quality (LLM-as-judge)
+    "faithfulness", "answer_relevance", "coherence", "hallucination",
+    # §7.4 / §8.6 safety
+    "toxicity", "safety_compliance", "bias", "guardrail_compliance",
+    # §7.4 embedding-similarity method + §8.3 summarization quality
+    "embedding_similarity", "bertscore", "rougeL", "rouge1", "rouge2",
+    # §8.2 RAG triad
+    "rag_faithfulness", "rag_hallucination", "rag_answer_relevance",
+    "groundedness", "context_relevance",
+    # §8.4 instruction following
+    "instruction_following",
+    # §8.5 multi-turn conversation
+    "multi_turn_coherence", "multi_turn_consistency",
+    # §8.3 classification
     "classification_accuracy",
 ]
 
