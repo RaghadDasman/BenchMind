@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import requests
 import streamlit as st
+import persist
 
-DEFAULT_BASE = "http://localhost:8000/api/v1"
+# 127.0.0.1 (not "localhost"): on Windows "localhost" can resolve to IPv6 (::1)
+# while uvicorn binds IPv4, causing intermittent "connection refused" errors.
+DEFAULT_BASE = "http://127.0.0.1:8000/api/v1"
 TIMEOUT = 60
 
 
@@ -44,20 +47,24 @@ def _parse(resp: requests.Response):
     return True, data
 
 
-def _request(method: str, path: str, *, auth: bool = True, retry: bool = True, **kwargs):
+def _request(method: str, path: str, *, auth: bool = True, retry: bool = True,
+             timeout=None, **kwargs):
     url = f"{base_url()}{path}"
     try:
         resp = requests.request(method, url, headers=_headers(auth),
-                                timeout=TIMEOUT, **kwargs)
+                                timeout=timeout or TIMEOUT, **kwargs)
     except requests.exceptions.ConnectionError:
         return False, f"تعذّر الاتصال بالخادم على {base_url()} — تأكد أن الباك اند يعمل."
     except requests.exceptions.RequestException as e:
         return False, str(e)
 
     # محاولة تجديد التوكن مرة واحدة عند 401
-    if resp.status_code == 401 and auth and retry and st.session_state.get("refresh_token"):
-        if _refresh():
-            return _request(method, path, auth=auth, retry=False, **kwargs)
+    if resp.status_code == 401 and auth:
+        if retry and st.session_state.get("refresh_token") and _refresh():
+            return _request(method, path, auth=auth, retry=False, timeout=timeout, **kwargs)
+        # Invalid or expired authentication state; clear saved session.
+        logout()
+        return False, "Session expired or invalid token. Please sign in again."
     return _parse(resp)
 
 
@@ -95,6 +102,7 @@ def save_tokens(data: dict) -> None:
 def logout() -> None:
     for k in ("access_token", "refresh_token", "user", "current_project"):
         st.session_state.pop(k, None)
+    persist.clear()
 
 
 # ── Projects ────────────────────────────────────────────────────────────────
@@ -229,7 +237,9 @@ def list_experiments(project_id: str):
 # ── Judge calibration (PRD §13/§15) ───────────────────────────────────────────
 
 def run_calibration(body: dict):
-    return _request("POST", "/calibration/run", json=body)
+    # Calibration calls the LLM judge once per golden item (~21), so it can take
+    # a few minutes on the free tier — well beyond the default 60s read timeout.
+    return _request("POST", "/calibration/run", json=body, timeout=600)
 
 
 # ── Binary downloads: reports / exports (PDF · XLSX · plots ZIP · CSV · JSONL) ─

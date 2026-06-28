@@ -12,6 +12,7 @@ trustworthy — the difference between "the metric runs" and "the metric is vali
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -94,10 +95,22 @@ async def run_calibration(body: CalibrationRequest):
     # run judge, collecting per-metric (human, judge) records.
     # Items the judge could not score (NULL — e.g. rate-limited) are EXCLUDED,
     # not counted as a fake score, matching the platform's no-fake-values rule.
+    # Score concurrently (bounded) so ~21 judge calls don't run end-to-end and
+    # blow the client read timeout. Concurrency is capped to stay polite to the
+    # free-tier judge API; NULLs (rate-limited / unparseable) are still excluded.
+    sem = asyncio.Semaphore(4)
+
+    async def _bounded(it):
+        async with sem:
+            try:
+                return it, await _score(it)
+            except Exception:
+                return it, None
+
+    scored = await asyncio.gather(*[_bounded(it) for it in items])
     records: list[dict] = []
     skipped = 0
-    for it in items:
-        j = await _score(it)
+    for it, j in scored:
         if j is None:
             skipped += 1
             continue
