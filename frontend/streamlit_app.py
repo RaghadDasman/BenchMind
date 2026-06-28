@@ -342,7 +342,7 @@ def language_toggle(prefix: str = "lang", compact: bool = False) -> None:
         active = code == current
         if col.button(i18n.LANGS[code], key=f"{prefix}_{code}",
                       type="secondary" if active else "primary",
-                      use_container_width=True) and not active:
+                      width="stretch") and not active:
             st.session_state["lang"] = code
             st.rerun()
 
@@ -373,7 +373,7 @@ def auth_screen():
             with st.form("login_form"):
                 email = st.text_input(t("email"), key="li_email")
                 password = st.text_input(t("password"), type="password", key="li_pwd")
-                submitted = st.form_submit_button(t("login_btn"), use_container_width=True)
+                submitted = st.form_submit_button(t("login_btn"), width="stretch")
             if submitted:
                 ok, data = api.login(email, password)
                 if ok:
@@ -389,7 +389,7 @@ def auth_screen():
                 ws = st.text_input(t("workspace_name"), key="rg_ws")
                 email = st.text_input(t("email"), key="rg_email")
                 password = st.text_input(t("password_hint"), type="password", key="rg_pwd")
-                submitted = st.form_submit_button(t("register_btn"), use_container_width=True)
+                submitted = st.form_submit_button(t("register_btn"), width="stretch")
             if submitted:
                 ok, data = api.register(email, password, ws)
                 if ok:
@@ -446,7 +446,7 @@ def export_button(container, pid: str, rid: str, fmt: str, label: str, ext: str)
     """زر يجهّز ملف التصدير ثم يتيح تنزيله (يُخزَّن في الجلسة لتفادي فقده)."""
     skey = f"exp_{rid}_{fmt}"
     if container.button(t("prepare_x", label=label), key=f"prep_{skey}",
-                        use_container_width=True):
+                        width="stretch"):
         ok, content, _ = api.export_run(pid, rid, fmt)
         if ok:
             st.session_state[skey] = content
@@ -456,7 +456,7 @@ def export_button(container, pid: str, rid: str, fmt: str, label: str, ext: str)
         container.download_button(
             t("download_x", label=label), st.session_state[skey],
             file_name=f"run_{rid[:8]}.{ext}", key=f"dl_{skey}",
-            use_container_width=True)
+            width="stretch")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -478,11 +478,13 @@ def page_dashboard():
     c2.metric(t("m_input_tokens"), f"{int(totals.get('input_tokens', 0)):,}")
     c3.metric(t("m_output_tokens"), f"{int(totals.get('output_tokens', 0)):,}")
     c4.metric(t("m_models_count"), len(data.get("by_model", [])))
+    if float(totals.get("cost_usd", 0)) == 0:
+        st.caption(t("dash_mock_hint"))
 
     by_model = data.get("by_model", [])
     if by_model:
         st.markdown(f"### {t('breakdown_by_model')}")
-        st.dataframe(by_model, use_container_width=True, hide_index=True)
+        st.dataframe(by_model, width="stretch", hide_index=True)
 
     per_day = data.get("per_day") or data.get("daily")
     if per_day:
@@ -511,7 +513,7 @@ def page_dashboard():
                 t("col_created"): (r.get("created_at") or "")[:19].replace("T", " "),
                 "run": (r.get("id") or "")[:8],
             } for r in runs]
-            st.dataframe(view, use_container_width=True, hide_index=True)
+            st.dataframe(view, width="stretch", hide_index=True)
         else:
             st.info(t("no_runs_yet"))
 
@@ -527,7 +529,7 @@ def page_dashboard():
             t("col_description"):   p.get("description", "—"),
             t("col_created"):       (p.get("created_at") or "")[:19].replace("T", " "),
         } for p in projects]
-        st.dataframe(project_view, use_container_width=True, hide_index=True)
+        st.dataframe(project_view, width="stretch", hide_index=True)
     else:
         st.info(t("no_projects"))
 
@@ -689,7 +691,7 @@ def page_datasets():
             else:
                 st.dataframe([{"#": r["row_index"], "input": r["input"],
                                "expected": r.get("expected_output")} for r in rows],
-                             use_container_width=True, hide_index=True)
+                             width="stretch", hide_index=True)
 
 
 def page_prompts():
@@ -945,7 +947,7 @@ def _render_runs(pid):
                             st.caption(t("metric_mean_caption"))
                             st.bar_chart(df.set_index("metric_name")["mean"],
                                          color=VIOLET["500"])
-                        st.dataframe(summaries, use_container_width=True, hide_index=True)
+                        st.dataframe(summaries, width="stretch", hide_index=True)
 
                     st.markdown(f"##### {t('download_reports')}")
                     d1, d2, d3 = st.columns(3)
@@ -972,7 +974,7 @@ def _render_runs(pid):
                                 s3.metric(t("failed"), summ.get("error_rows", "—"))
                             traces = t_data.get("traces", [])
                             if traces:
-                                st.dataframe(traces[:200], use_container_width=True, hide_index=True)
+                                st.dataframe(traces[:200], width="stretch", hide_index=True)
                             else:
                                 st.caption(t("traces_none"))
                         else:
@@ -1046,7 +1048,7 @@ def page_comparison():
     st.markdown(f"#### {t('cmp_table')}")
     import pandas as pd
     df = pd.DataFrame(rows)
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
     for col in ("faithfulness", "answer_relevance", "coherence", "rougeL", "token_f1"):
         if col in df.columns and df[col].apply(lambda v: isinstance(v, (int, float))).any():
             st.caption(t("compare_of", col=col))
@@ -1080,7 +1082,7 @@ def page_calibration():
         rows = [{"metric": k, "pearson": v.get("pearson"), "kappa": v.get("cohen_kappa"),
                  "mae": v.get("mae"), "agreement": v.get("agreement_rate")}
                 for k, v in per.items()]
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
 
 EMBEDDING_MODELS = ["BAAI/bge-small-en-v1.5", "text-embedding-ada-002"]
@@ -1201,9 +1203,9 @@ def page_rag():
                 f'&nbsp; {p["processed_rows"]}/{p["total_rows"]}</div>',
                 unsafe_allow_html=True)
     cR1, cR2 = st.columns(2)
-    if cR1.button(t("refresh_status"), key="rag_refresh", use_container_width=True):
+    if cR1.button(t("refresh_status"), key="rag_refresh", width="stretch"):
         st.rerun()
-    if cR2.button(t("rank_btn"), key="rag_rank", use_container_width=True):
+    if cR2.button(t("rank_btn"), key="rag_rank", width="stretch"):
         ok, d = api.rank_rag_configs(pid, rag_ids)
         if not ok:
             st.error(d)
@@ -1219,7 +1221,7 @@ def page_rag():
             rankings = d.get("rankings", [])
             if rankings:
                 import pandas as pd
-                st.dataframe(pd.DataFrame(rankings), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(rankings), width="stretch", hide_index=True)
 
 
 SEVERITY_COLORS = {"critical": "#F87171", "high": "#FB923C",
@@ -1278,7 +1280,7 @@ def page_regression():
     e1, e2 = st.columns(2)
     eps = e1.slider(t("reg_epsilon"), 0.0, 0.2, 0.02, 0.01)
     jeps = e2.slider(t("reg_judge_epsilon"), 0.0, 0.2, 0.05, 0.01)
-    if not st.button(t("reg_run_check"), use_container_width=True):
+    if not st.button(t("reg_run_check"), width="stretch"):
         return
     if cand == base:
         st.warning(t("reg_same_run"))
@@ -1306,7 +1308,7 @@ def page_regression():
             "baseline": x.get("baseline"), "candidate": x.get("candidate"),
             "Δ": x.get("delta"), "trusted": x.get("trusted"),
         } for x in rows])
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, width="stretch", hide_index=True)
         if r.get("report_only"):
             st.caption("⚠️ " + t("reg_report_only", metrics=", ".join(r["report_only"])))
 
@@ -1371,7 +1373,7 @@ def main():
         project_selector()
         st.markdown('<div class="bm-rule"></div>', unsafe_allow_html=True)
         language_toggle("lang_side")
-        if st.button(t("sign_out"), use_container_width=True):
+        if st.button(t("sign_out"), width="stretch"):
             api.logout()
             st.session_state["_clear_pending"] = True
             st.rerun()

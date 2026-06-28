@@ -25,16 +25,32 @@ BenchMind/
 ## Quick start
 
 ```bash
-# Backend (API + worker + Postgres + Redis)
 cd backend
-docker compose up -d
+cp .env.example .env          # then set SECRET_KEY (openssl rand -hex 64)
+
+# 1) Infra: Postgres + Redis via Docker
+docker compose up -d postgres redis
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 alembic upgrade head
 
-# Frontend (Streamlit) — in a separate, isolated venv
+# 2) API  (terminal 1)
+uvicorn app.main:app --port 8000
+
+# 3) Worker (terminal 2)  — Windows MUST use --pool=solo, and run exactly ONE worker
+celery -A app.workers.celery_app worker --pool=solo
+
+# 4) Frontend (terminal 3) — separate, isolated venv (Streamlit deps conflict with the backend)
 cd ../frontend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
+
+**Windows notes:** activate venvs with `.venv\Scripts\activate` (not `source`); the
+Celery worker **must** use `--pool=solo` and you should run **only one** worker
+(billiard otherwise spawns a base-Python child that lacks the venv's packages).
+Open the UI at **http://localhost:8501** and the API docs at **http://localhost:8000/api/v1/docs**.
 
 ## What it does
 

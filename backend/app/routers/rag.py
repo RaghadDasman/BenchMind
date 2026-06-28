@@ -384,15 +384,24 @@ async def rank_rag_configs(
             return {"rankings": [], "best_config": None}
 
         results = []
+        # Batch-fetch all runs + their model configs once (avoid an N+1 db.get per run).
+        _runs = (await db.execute(
+            select(EvaluationRun).where(EvaluationRun.id.in_(ids)))).scalars().all()
+        _run_by_id = {str(r.id): r for r in _runs}
+        _cfg_ids = [r.model_config_id for r in _runs if r.model_config_id]
+        _cfgs = (await db.execute(
+            select(ModelConfiguration).where(ModelConfiguration.id.in_(_cfg_ids)))
+        ).scalars().all() if _cfg_ids else []
+        _cfg_by_id = {str(c.id): c for c in _cfgs}
         for rid in ids:
-            run = await db.get(EvaluationRun, rid)
+            run = _run_by_id.get(str(rid))
             if not run:
                 continue
 
             config = run.run_config or {}
             status = run.status.value
-            # Avoid accessing relationship attributes (async ORM) — fetch model_config by id
-            fallback = await db.get(ModelConfiguration, run.model_config_id) if run.model_config_id else None
+            # model_config fetched up front (batched) — avoid relationship lazy-load
+            fallback = _cfg_by_id.get(str(run.model_config_id)) if run.model_config_id else None
 
             if run.status == RunStatus.completed:
                 metric_q = (await db.execute(text("""

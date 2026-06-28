@@ -43,3 +43,11 @@ plots/
 .idea/
 .vscode/
 .ipynb_checkpoints/
+
+# Temp/debug scratch files (not part of the project)
+backend/get_rag_runs.py
+frontend/temp_api_test.py
+backend/scripts/check_celery_workers.ps1
+backend/scripts/start_celery_worker.ps1
+temp_*.py
+*_scratch.py

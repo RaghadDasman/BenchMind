@@ -27,9 +27,36 @@ settings = get_settings()
 log = structlog.get_logger()
 
 
+async def _reap_stuck_runs() -> None:
+    """Recover runs stuck in 'processing'. If a worker dies mid-run, the run
+    would otherwise stay 'processing' forever (no completion, no failure). On
+    startup we fail any run that has been processing longer than the Celery hard
+    time limit (2h), so the UI stops showing a phantom in-progress run."""
+    from sqlalchemy import text as _text
+    from sqlalchemy.ext.asyncio import create_async_engine
+    try:
+        engine = create_async_engine(settings.database_url)
+        async with engine.begin() as conn:
+            res = await conn.execute(_text(
+                "UPDATE evaluation_runs SET status='failed', "
+                "completed_at = now(), "
+                "error_message = COALESCE(error_message, "
+                "'Run did not finish (worker stopped or timed out); marked failed on startup.') "
+                "WHERE status = 'processing' "
+                "AND started_at IS NOT NULL "
+                "AND started_at < now() - interval '2 hours'"
+            ))
+            if res.rowcount:
+                log.warning("reaped_stuck_runs", count=res.rowcount)
+        await engine.dispose()
+    except Exception as exc:                       # never block startup on this
+        log.warning("reap_stuck_runs_failed", error=str(exc))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("benchmind_startup", version=settings.app_version)
+    await _reap_stuck_runs()
     yield
     log.info("benchmind_shutdown")
 
