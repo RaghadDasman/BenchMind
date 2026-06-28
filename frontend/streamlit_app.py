@@ -463,6 +463,24 @@ def export_button(container, pid: str, rid: str, fmt: str, label: str, ext: str)
 # الصفحات
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _quality_overview(pid: str):
+    """Average each metric's mean across the most recent completed runs of a
+    project → a project-level 'quality at a glance'. Returns (dict, n_runs)."""
+    rok, rdata = api.list_runs(pid, page=1, page_size=10)
+    runs = [r for r in (rdata.get("items", []) if rok else [])
+            if r.get("status") == "completed"][:5]
+    agg: dict[str, list] = {}
+    for r in runs:
+        aok, an = api.run_analytics(pid, r["id"])
+        if not aok or not isinstance(an, dict):
+            continue
+        for m in an.get("metric_summaries", []):
+            mn, mv = m.get("metric_name"), m.get("mean")
+            if mn and isinstance(mv, (int, float)):
+                agg.setdefault(mn, []).append(mv)
+    return {m: sum(v) / len(v) for m, v in agg.items() if v}, len(runs)
+
+
 def page_dashboard():
     page_header(t("dash_eyebrow"), t("nav_dashboard"), t("dash_sub"))
     days = st.selectbox(t("time_range"), [7, 30, 90],
@@ -480,6 +498,25 @@ def page_dashboard():
     c4.metric(t("m_models_count"), len(data.get("by_model", [])))
     if float(totals.get("cost_usd", 0)) == 0:
         st.caption(t("dash_mock_hint"))
+
+    # ── مؤشرات الجودة (متوسط أهم المقاييس عبر آخر التشغيلات المكتملة) ───────
+    _qp = st.session_state.get("current_project")
+    if _qp:
+        quality, n_q = _quality_overview(_qp["id"])
+        if quality:
+            st.markdown(f"### {t('quality_overview')}")
+            st.caption(t("quality_overview_sub", n=n_q))
+            order = sorted(quality.items(), key=lambda x: x[1], reverse=True)
+            qcols = st.columns(min(4, len(order)))
+            for col, (m, v) in zip(qcols, order[:4]):
+                col.metric(m, f"{v:.2f}")
+            try:
+                import pandas as pd
+                qdf = pd.DataFrame({"metric": [m for m, _ in order],
+                                    "score":  [round(v, 3) for _, v in order]})
+                st.bar_chart(qdf.set_index("metric")["score"], color=VIOLET["500"])
+            except Exception:
+                pass
 
     by_model = data.get("by_model", [])
     if by_model:
