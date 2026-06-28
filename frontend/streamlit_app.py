@@ -324,12 +324,68 @@ def status_badge(status: str) -> str:
 
 
 def card(title_html: str, meta_html: str = "", id_value: str = "") -> None:
-    idline = f'<div class="id">ID: {id_value}</div>' if id_value else ""
+    # id_value kept for call-site compatibility but intentionally NOT shown:
+    # users of a platform shouldn't see raw UUIDs. Technical IDs live only in
+    # the opt-in "Identifiers" expander on the runs page.
     meta = f'<div class="m">{meta_html}</div>' if meta_html else ""
     st.markdown(
-        f'<div class="bm-card"><div class="t">{title_html}</div>{meta}{idline}</div>',
+        f'<div class="bm-card"><div class="t">{title_html}</div>{meta}</div>',
         unsafe_allow_html=True,
     )
+
+
+def run_label(r: dict, idx=None) -> str:
+    """A human label for a run (model + date) instead of a raw UUID. `idx`
+    (1-based) is prefixed to keep selectbox labels unique across same-model runs."""
+    model = r.get("model_name") or t("a_run")
+    created = (r.get("created_at") or "")[:16].replace("T", " ")
+    label = f"{model} · {created}" if created else model
+    return f"#{idx} · {label}" if idx is not None else label
+
+
+def bm_bar(labels, values, *, value_fmt="{:.2f}", color=None,
+           horizontal=True, height=None) -> None:
+    """Clean, readable bar chart (plotly) with value labels and no heavy grid —
+    replaces the default st.bar_chart look. Falls back to st.bar_chart on error."""
+    color = color or VIOLET["400"]
+    vals = [float(v or 0) for v in values]
+    labs = [str(l) for l in labels]
+    try:
+        import plotly.graph_objects as go
+        text = [value_fmt.format(v) for v in vals]
+        maxv = max(vals) if vals else 1
+        common = dict(marker=dict(color=color, line=dict(width=0)),
+                      text=text, hovertemplate="%{x}<extra></extra>"
+                      if horizontal else "%{y}<extra></extra>")
+        if horizontal:
+            fig = go.Figure(go.Bar(x=vals, y=labs, orientation="h",
+                                   textposition="outside",
+                                   textfont=dict(color="#E6E0F7", size=12),
+                                   width=0.62, **common))
+            fig.update_layout(
+                height=height or max(150, 44 * len(labs) + 50),
+                xaxis=dict(range=[0, maxv * 1.18], visible=False),
+                yaxis=dict(autorange="reversed", showgrid=False,
+                           tickfont=dict(color="#CFC6EA", size=12)),
+            )
+        else:
+            fig = go.Figure(go.Bar(x=labs, y=vals,
+                                   textposition="outside",
+                                   textfont=dict(color="#E6E0F7", size=11),
+                                   width=0.6, **common))
+            fig.update_layout(
+                height=height or 300,
+                yaxis=dict(range=[0, maxv * 1.2], visible=False),
+                xaxis=dict(showgrid=False, tickfont=dict(color="#CFC6EA", size=11)),
+            )
+        fig.update_layout(margin=dict(l=8, r=36, t=10, b=10), bargap=0.35,
+                          showlegend=False, paper_bgcolor="rgba(0,0,0,0)",
+                          plot_bgcolor="rgba(0,0,0,0)")
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    except Exception:
+        import pandas as pd
+        st.bar_chart(pd.DataFrame({"_l": labs, "_v": vals}).set_index("_l")["_v"],
+                     color=color)
 
 
 def language_toggle(prefix: str = "lang", compact: bool = False) -> None:
@@ -514,10 +570,7 @@ def page_dashboard():
             scores = [round(v, 3) for _, v in order]
 
             def _quality_bar():
-                import pandas as pd
-                st.bar_chart(
-                    pd.DataFrame({"metric": metrics_list, "score": scores}).set_index("metric")["score"],
-                    color=VIOLET["500"])
+                bm_bar(metrics_list, scores, value_fmt="{:.2f}", color=VIOLET["500"])
 
             try:
                 # Radar chart when there are ≥3 metrics (needs ≥3 axes); else bars.
@@ -562,10 +615,14 @@ def page_dashboard():
             with cB:
                 if "cost_usd" in dfm.columns and pd.to_numeric(dfm["cost_usd"], errors="coerce").fillna(0).sum() > 0:
                     st.caption(t("cost_by_model"))
-                    st.bar_chart(dfm.set_index(label_col)["cost_usd"], color=VIOLET["400"])
+                    bm_bar(dfm[label_col].tolist(),
+                           pd.to_numeric(dfm["cost_usd"], errors="coerce").fillna(0).tolist(),
+                           value_fmt="${:.4f}", color=VIOLET["400"])
                 elif "output_tokens" in dfm.columns:
                     st.caption(t("tokens_by_model"))
-                    st.bar_chart(dfm.set_index(label_col)["output_tokens"], color=VIOLET["400"])
+                    bm_bar(dfm[label_col].tolist(),
+                           pd.to_numeric(dfm["output_tokens"], errors="coerce").fillna(0).tolist(),
+                           value_fmt="{:,.0f}", color=VIOLET["400"])
         except Exception:
             st.dataframe(by_model, width="stretch", hide_index=True)
 
@@ -576,7 +633,9 @@ def page_dashboard():
             import pandas as pd
             df = pd.DataFrame(per_day)
             if "day" in df and "cost_usd" in df:
-                st.bar_chart(df.set_index("day")["cost_usd"], color=VIOLET["500"])
+                bm_bar(df["day"].tolist(),
+                       pd.to_numeric(df["cost_usd"], errors="coerce").fillna(0).tolist(),
+                       value_fmt="${:.4f}", color=VIOLET["500"], horizontal=False)
         except Exception:
             st.json(per_day)
 
@@ -602,7 +661,7 @@ def page_dashboard():
                     f'<span style="color:#E6E0F7; font-weight:600">{r.get("processed_rows", 0)}/{r.get("total_rows", 0)} rows</span>'
                     f'{fail_txt}'
                     f'<span style="color:#8E83B3; font-size:.82rem">{created}</span>'
-                    f'<span style="color:#6E6490; font-size:.72rem; font-family:monospace; margin-inline-start:auto">{(r.get("id") or "")[:8]}</span>'
+                    f'<span style="color:#A78BFA; font-size:.82rem; font-weight:600; margin-inline-start:auto">{r.get("model_name") or t("a_run")}</span>'
                     '</div>', unsafe_allow_html=True)
         else:
             st.info(t("no_runs_yet"))
@@ -1025,8 +1084,12 @@ def _render_runs(pid):
         total = r.get("total_rows", 0) or 0
         done = r.get("processed_rows", 0) or 0
         pct = (done / total) if total else 0
-        title = f'{t("run_title", id=r["id"][:8])} &nbsp; {status_badge(r.get("status", ""))}'
-        meta = f'{t("processed")}: {done}/{total} &nbsp;·&nbsp; {t("failed")}: {r.get("failed_rows", 0)}'
+        _model = r.get("model_name") or t("a_run")
+        _created = (r.get("created_at") or "")[:16].replace("T", " ")
+        title = f'{_model} &nbsp; {status_badge(r.get("status", ""))}'
+        meta = (f'{t("processed")}: {done}/{total} &nbsp;·&nbsp; '
+                f'{t("failed")}: {r.get("failed_rows", 0)}'
+                + (f' &nbsp;·&nbsp; {_created}' if _created else ''))
         card(title, meta)
         if total:
             st.progress(min(pct, 1.0))
@@ -1045,7 +1108,7 @@ def _render_runs(pid):
 
         if r.get("status") == "completed":
             rid = r["id"]
-            with st.expander(t("run_analytics_exp", id=rid[:8])):
+            with st.expander(t("run_analytics_exp")):
                 a_ok, a = api.run_analytics(pid, rid)
                 if a_ok:
                     c1, c2, c3 = st.columns(3)
@@ -1058,8 +1121,9 @@ def _render_runs(pid):
                         df = pd.DataFrame(summaries)
                         if "metric_name" in df and "mean" in df:
                             st.caption(t("metric_mean_caption"))
-                            st.bar_chart(df.set_index("metric_name")["mean"],
-                                         color=VIOLET["500"])
+                            bm_bar(df["metric_name"].tolist(),
+                                   pd.to_numeric(df["mean"], errors="coerce").fillna(0).tolist(),
+                                   value_fmt="{:.2f}", color=VIOLET["500"])
                         st.dataframe(summaries, width="stretch", hide_index=True)
 
                     st.markdown(f"##### {t('download_reports')}")
@@ -1112,7 +1176,7 @@ def page_comparison():
     if len(runs) < 2:
         st.info(t("need_two_runs"))
         return
-    labels = {f'{r["id"][:8]} · {r.get("model_name", "?")}': r["id"] for r in runs}
+    labels = {run_label(r, i + 1): r["id"] for i, r in enumerate(runs)}
     chosen = st.multiselect(t("choose_runs"), list(labels), default=list(labels)[:2])
     if len(chosen) < 2:
         st.caption(t("choose_two"))
@@ -1165,7 +1229,9 @@ def page_comparison():
     for col in ("faithfulness", "answer_relevance", "coherence", "rougeL", "token_f1"):
         if col in df.columns and df[col].apply(lambda v: isinstance(v, (int, float))).any():
             st.caption(t("compare_of", col=col))
-            st.bar_chart(df.set_index("model_name")[col], color=VIOLET["500"])
+            bm_bar(df["model_name"].tolist(),
+                   pd.to_numeric(df[col], errors="coerce").fillna(0).tolist(),
+                   value_fmt="{:.3f}", color=VIOLET["500"])
             break
 
 
@@ -1320,10 +1386,10 @@ def page_rag():
         return
     st.caption(t("rag_progress"))
     _labels = st.session_state.get("rag_run_labels", {})
-    for rid in rag_ids:
+    for i, rid in enumerate(rag_ids):
         p_ok, p = api.run_progress(pid, rid)
         if p_ok:
-            label = _labels.get(rid, f"config {rid[:8]}")   # readable config, not a bare run-id
+            label = _labels.get(rid, f'{t("configuration")} {i + 1}')   # readable config, not a bare run-id
             st.markdown(
                 f'<div style="margin:.3rem 0; display:flex; align-items:center; gap:.6rem">'
                 f'<span style="color:#CFC6EA; font-weight:600">{label}</span>'
@@ -1368,7 +1434,7 @@ def page_recommendations():
     if not runs:
         st.info(t("no_runs"))
         return
-    labels = {f'{r["id"][:8]} · {r.get("processed_rows", 0)} rows': r["id"] for r in runs}
+    labels = {run_label(r, i + 1): r["id"] for i, r in enumerate(runs)}
     rid = labels[st.selectbox(t("select_run"), list(labels))]
     s_ok, s = api.prompt_suggestions(pid, rid)
     if not s_ok:
@@ -1402,7 +1468,7 @@ def page_regression():
     if len(runs) < 2:
         st.info(t("need_two_runs"))
         return
-    labels = {f'{r["id"][:8]} · {r.get("model_name", "?")}': r["id"] for r in runs}
+    labels = {run_label(r, i + 1): r["id"] for i, r in enumerate(runs)}
     c1, c2 = st.columns(2)
     cand = labels[c1.selectbox(t("reg_candidate"), list(labels), index=0)]
     base = labels[c2.selectbox(t("reg_baseline"), list(labels), index=min(1, len(labels) - 1))]
