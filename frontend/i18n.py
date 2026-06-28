@@ -325,6 +325,8 @@ S: dict[str, dict[str, str]] = {
 
     # ── مقاييس قالب التقييم ───────────────────────────────────────────────
     "select_metrics": {"ar": "اختر المقاييس", "en": "Select metrics"},
+    "tpl_auto_metrics": {"ar": "✨ تم اختيار مقاييس مناسبة لنوع المهمة تلقائياً — أضيفي أو احذفي أيّها بحرّية.",
+                          "en": "✨ Metrics recommended for this task type are pre-selected — add or remove any freely."},
 
     # ── صفحة التشغيل (إضافات) ─────────────────────────────────────────────
     "auto_refresh":   {"ar": "تحديث تلقائي للتقدّم", "en": "Auto-refresh progress"},

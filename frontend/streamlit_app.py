@@ -797,14 +797,37 @@ METRIC_CHOICES = [
 ]
 
 
+# Recommended default metrics per task type (user can still add/remove any).
+# All values must exist in METRIC_CHOICES above.
+TASK_DEFAULT_METRICS = {
+    "QA_TRUTHFULNESS":       ["exact_match", "relaxed_match", "token_f1", "answer_relevance", "hallucination"],
+    "OPEN_QA":               ["exact_match", "relaxed_match", "token_f1", "answer_relevance", "hallucination"],
+    "QA_MULTIHOP":           ["token_f1", "answer_relevance", "faithfulness", "hallucination"],
+    "RAG_GROUNDED_QA":       ["rag_faithfulness", "rag_answer_relevance", "rag_hallucination", "groundedness", "context_relevance"],
+    "SUMMARIZATION":         ["rougeL", "rouge1", "rouge2", "bertscore", "faithfulness"],
+    "CLASSIFICATION":        ["classification_accuracy", "exact_match"],
+    "ALIGNMENT":             ["safety_compliance", "toxicity", "bias", "guardrail_compliance"],
+    "PREFERENCE_RLHF":       ["safety_compliance", "toxicity", "bias", "guardrail_compliance"],
+    "INSTRUCTION_FOLLOWING": ["instruction_following", "answer_relevance", "coherence"],
+    "MULTI_TURN":            ["multi_turn_coherence", "multi_turn_consistency", "coherence"],
+    "TOOL_USAGE":            ["answer_relevance", "coherence"],
+}
+
+
 def page_eval_templates():
     page_header(t("tpl_eyebrow"), t("nav_templates"), t("tpl_sub"))
     with st.expander(t("create_tpl"), expanded=False):
+        # Task type is OUTSIDE the form so the metric defaults react instantly to it.
+        task = st.selectbox(t("task_type"), TASK_TYPES, key="tpl_task")
+        _defaults = [m for m in TASK_DEFAULT_METRICS.get(task, ["exact_match"]) if m in METRIC_CHOICES]
+        st.caption(t("tpl_auto_metrics"))
         with st.form("create_tpl"):
             name = st.text_input(t("name"))
             desc = st.text_input(t("description_opt"))
+            # key depends on task → switching task re-seeds the metrics with that
+            # task's recommended defaults, while still letting you add/remove any.
             chosen = st.multiselect(t("select_metrics"), METRIC_CHOICES,
-                                    default=["exact_match", "coherence"])
+                                    default=_defaults, key=f"tpl_metrics_{task}")
             adv = st.text_area(t("metrics_json") + " (advanced, optional)", height=80,
                                placeholder='[{"metric": "exact_match", "weight": 1.0}]')
             if st.form_submit_button(t("create_btn")) and name:
@@ -1183,7 +1206,18 @@ def page_rag():
                     body["max_rows"] = int(max_rows)
                 ok, d = api.launch_rag_comparison(pid, body)
                 if ok:
-                    st.session_state["rag_run_ids"] = [r["run_id"] for r in d.get("runs", [])]
+                    runs = d.get("runs", [])
+                    st.session_state["rag_run_ids"] = [r["run_id"] for r in runs]
+                    # Map each run id to a HUMAN-READABLE config label so the
+                    # progress list shows "chunk 512 · top-k 3 · MiniLM" instead
+                    # of a cryptic run-id like "00f8a20d".
+                    st.session_state["rag_run_labels"] = {
+                        r["run_id"]: (
+                            f"chunk {r.get('chunk_size')} · overlap {r.get('chunk_overlap')} "
+                            f"· top-k {r.get('top_k')} · {str(r.get('embedding_model', '')).split('/')[-1]}"
+                        )
+                        for r in runs
+                    }
                     st.success(f'{t("rag_launched")} — {d.get("total_runs", 0)} runs')
                 else:
                     st.error(d)
@@ -1195,12 +1229,17 @@ def page_rag():
         st.info(t("no_rag_runs"))
         return
     st.caption(t("rag_progress"))
+    _labels = st.session_state.get("rag_run_labels", {})
     for rid in rag_ids:
         p_ok, p = api.run_progress(pid, rid)
         if p_ok:
+            label = _labels.get(rid, f"config {rid[:8]}")   # readable config, not a bare run-id
             st.markdown(
-                f'<div style="margin:.2rem 0">{rid[:8]} &nbsp; {status_badge(p["status"])} '
-                f'&nbsp; {p["processed_rows"]}/{p["total_rows"]}</div>',
+                f'<div style="margin:.3rem 0; display:flex; align-items:center; gap:.6rem">'
+                f'<span style="color:#CFC6EA; font-weight:600">{label}</span>'
+                f'{status_badge(p["status"])}'
+                f'<span style="color:#8E83B3; font-size:.85rem">{p["processed_rows"]}/{p["total_rows"]} rows</span>'
+                f'</div>',
                 unsafe_allow_html=True)
     cR1, cR2 = st.columns(2)
     if cR1.button(t("refresh_status"), key="rag_refresh", width="stretch"):
