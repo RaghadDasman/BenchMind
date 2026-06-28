@@ -510,13 +510,44 @@ def page_dashboard():
             qcols = st.columns(min(4, len(order)))
             for col, (m, v) in zip(qcols, order[:4]):
                 col.metric(m, f"{v:.2f}")
-            try:
+            metrics_list = [m for m, _ in order]
+            scores = [round(v, 3) for _, v in order]
+
+            def _quality_bar():
                 import pandas as pd
-                qdf = pd.DataFrame({"metric": [m for m, _ in order],
-                                    "score":  [round(v, 3) for _, v in order]})
-                st.bar_chart(qdf.set_index("metric")["score"], color=VIOLET["500"])
+                st.bar_chart(
+                    pd.DataFrame({"metric": metrics_list, "score": scores}).set_index("metric")["score"],
+                    color=VIOLET["500"])
+
+            try:
+                # Radar chart when there are ≥3 metrics (needs ≥3 axes); else bars.
+                if len(order) >= 3:
+                    import plotly.graph_objects as go
+                    fig = go.Figure(go.Scatterpolar(
+                        r=scores + [scores[0]],
+                        theta=metrics_list + [metrics_list[0]],
+                        fill="toself",
+                        line=dict(color=VIOLET["400"], width=2),
+                        fillcolor="rgba(139,92,246,0.35)",
+                        hovertemplate="%{theta}: %{r:.2f}<extra></extra>",
+                    ))
+                    fig.update_layout(
+                        polar=dict(
+                            radialaxis=dict(range=[0, 1], gridcolor="rgba(167,139,250,0.2)",
+                                            tickfont=dict(color="#8E83B3", size=10)),
+                            angularaxis=dict(gridcolor="rgba(167,139,250,0.2)",
+                                             tickfont=dict(color="#CFC6EA", size=11)),
+                            bgcolor="rgba(0,0,0,0)",
+                        ),
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        margin=dict(l=60, r=60, t=30, b=30),
+                        height=380, showlegend=False,
+                    )
+                    st.plotly_chart(fig, width="stretch")
+                else:
+                    _quality_bar()
             except Exception:
-                pass
+                _quality_bar()
 
     by_model = data.get("by_model", [])
     if by_model:

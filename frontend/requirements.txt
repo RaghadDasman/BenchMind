@@ -1,5 +1,7 @@
 streamlit>=1.31
 requests>=2.31
 pandas>=2.0
-streamlit-local-storage>=0.1.5
+streamlit-local-storage
+#streamlit-local-storage
 pypdf>=4.0
+plotly
