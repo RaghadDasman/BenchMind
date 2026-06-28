@@ -484,7 +484,22 @@ def page_dashboard():
     by_model = data.get("by_model", [])
     if by_model:
         st.markdown(f"### {t('breakdown_by_model')}")
-        st.dataframe(by_model, width="stretch", hide_index=True)
+        try:
+            import pandas as pd
+            dfm = pd.DataFrame(by_model)
+            label_col = "model" if "model" in dfm.columns else dfm.columns[0]
+            cA, cB = st.columns([3, 2])
+            with cA:
+                st.dataframe(by_model, width="stretch", hide_index=True)
+            with cB:
+                if "cost_usd" in dfm.columns and pd.to_numeric(dfm["cost_usd"], errors="coerce").fillna(0).sum() > 0:
+                    st.caption(t("cost_by_model"))
+                    st.bar_chart(dfm.set_index(label_col)["cost_usd"], color=VIOLET["400"])
+                elif "output_tokens" in dfm.columns:
+                    st.caption(t("tokens_by_model"))
+                    st.bar_chart(dfm.set_index(label_col)["output_tokens"], color=VIOLET["400"])
+        except Exception:
+            st.dataframe(by_model, width="stretch", hide_index=True)
 
     per_day = data.get("per_day") or data.get("daily")
     if per_day:
@@ -497,23 +512,30 @@ def page_dashboard():
         except Exception:
             st.json(per_day)
 
-    # ── أحدث التشغيلات للمشروع الحالي (نشاط المشاريع المنفّذة) ──────────────
+    # ── أحدث التشغيلات للمشروع الحالي (شارات حالة ملوّنة، لا جدول خام) ───────
     st.markdown(f"### {t('recent_runs')}")
     proj = st.session_state.get("current_project")
     if not proj:
         st.info(t("select_project_dash"))
     else:
-        rok, rdata = api.list_runs(proj["id"], page=1, page_size=10)
+        rok, rdata = api.list_runs(proj["id"], page=1, page_size=8)
         runs = rdata.get("items", []) if rok else []
         if runs:
-            view = [{
-                t("col_status"):  r.get("status"),
-                t("col_rows"):    f"{r.get('processed_rows', 0)}/{r.get('total_rows', 0)}",
-                t("col_failed"):  r.get("failed_rows", 0),
-                t("col_created"): (r.get("created_at") or "")[:19].replace("T", " "),
-                "run": (r.get("id") or "")[:8],
-            } for r in runs]
-            st.dataframe(view, width="stretch", hide_index=True)
+            for r in runs:
+                created = (r.get("created_at") or "")[:16].replace("T", " ")
+                failed = r.get("failed_rows", 0) or 0
+                fail_txt = (f'<span style="color:#F87171; font-size:.8rem">⚠ {failed} failed</span>'
+                            if failed else "")
+                st.markdown(
+                    '<div style="display:flex; align-items:center; gap:.8rem; padding:.55rem .85rem; '
+                    'margin:.3rem 0; background:rgba(255,255,255,.025); '
+                    'border:1px solid rgba(167,139,250,.15); border-radius:12px">'
+                    f'{status_badge(r.get("status"))}'
+                    f'<span style="color:#E6E0F7; font-weight:600">{r.get("processed_rows", 0)}/{r.get("total_rows", 0)} rows</span>'
+                    f'{fail_txt}'
+                    f'<span style="color:#8E83B3; font-size:.82rem">{created}</span>'
+                    f'<span style="color:#6E6490; font-size:.72rem; font-family:monospace; margin-inline-start:auto">{(r.get("id") or "")[:8]}</span>'
+                    '</div>', unsafe_allow_html=True)
         else:
             st.info(t("no_runs_yet"))
 

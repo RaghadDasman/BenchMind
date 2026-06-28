@@ -92,6 +92,8 @@ S: dict[str, dict[str, str]] = {
     "breakdown_by_model":   {"ar": "التفصيل حسب النموذج", "en": "Breakdown by model"},
     "dash_mock_hint": {"ar": "التكلفة 0$ لأن التشغيلات استخدمت مزوّد mock (مجاني). استخدمي مزوّداً حقيقياً (OpenAI/Groq) لرؤية تكلفة وكمون فعليين.",
                         "en": "Cost is $0 because runs used the mock provider (free). Use a real provider (OpenAI/Groq) to see actual cost and latency."},
+    "cost_by_model":   {"ar": "التكلفة لكل نموذج ($)", "en": "Cost per model ($)"},
+    "tokens_by_model": {"ar": "التوكنات لكل نموذج", "en": "Tokens per model"},
     "recent_runs":          {"ar": "أحدث التشغيلات (المشروع الحالي)", "en": "Recent runs (current project)"},
     "select_project_dash":  {"ar": "اختاري مشروعاً من الشريط الجانبي لعرض أحدث تشغيلاته.", "en": "Select a project from the sidebar to see its recent runs."},
     "recent_projects":      {"ar": "أحدث المشاريع", "en": "Recent projects"},
