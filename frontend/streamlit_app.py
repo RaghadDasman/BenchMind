@@ -1249,19 +1249,104 @@ def page_calibration():
     if data.get("n", 0) == 0:
         st.warning(data.get("error", t("cal_no_items")))
         return
+
+    _render_calibration(data)
+
+
+def _fmt(v, nd=2):
+    return f"{v:.{nd}f}" if isinstance(v, (int, float)) else "—"
+
+
+def _render_calibration(data: dict) -> None:
     o = data.get("overall", {})
-    kappa = o.get("cohen_kappa")
-    c1, c2, c3 = st.columns(3)
-    c1.metric(t("cal_n"), data.get("n"))
-    c2.metric("Cohen's κ", f"{kappa:.3f}" if isinstance(kappa, (int, float)) else "—")
-    c3.metric(t("cal_verdict"), str(data.get("verdict", "—")).replace("_", " "))
+    verdict = str(data.get("verdict", ""))
+    vcolor = {"trustworthy": "#34D399", "usable_with_caution": "#FBBF24",
+              "not_trustworthy": "#F87171"}.get(verdict, VIOLET["400"])
+    vlabel = t(f"cal_v_{verdict}") if verdict else "—"
+
+    # ── Verdict banner ───────────────────────────────────────────────────────
+    st.markdown(
+        f'<div style="display:flex; align-items:center; gap:1rem; padding:1rem 1.3rem; '
+        f'margin:.4rem 0 1rem; border-radius:16px; background:{vcolor}14; '
+        f'border:1px solid {vcolor}55">'
+        f'<span style="font-size:1.6rem">⚖️</span>'
+        f'<div><div style="color:{vcolor}; font-weight:800; font-size:1.15rem">{vlabel}</div>'
+        f'<div style="color:#CFC6EA; font-size:.85rem">{t("cal_verdict")} · '
+        f'{t("cal_n")}: {data.get("n")}</div></div></div>',
+        unsafe_allow_html=True)
+    if data.get("skipped"):
+        st.caption("⚠️ " + t("cal_skipped", n=data["skipped"]))
+
+    # ── Headline agreement metrics (+ bootstrap 95% CI where available) ───────
+    st.markdown(f"### {t('cal_overall_hdr')}")
+    ci = o.get("bootstrap_95ci", {}) or {}
+    cols = st.columns(5)
+    defs = [("Cohen's κ", o.get("cohen_kappa"), ci.get("kappa")),
+            ("Pearson r", o.get("pearson"), ci.get("pearson")),
+            ("Spearman ρ", o.get("spearman"), ci.get("spearman")),
+            (t("cal_agreement"), o.get("agreement_rate"), None),
+            (t("cal_mae"), o.get("mae"), None)]
+    for col, (lab, val, band) in zip(cols, defs):
+        col.metric(lab, _fmt(val))
+        if band and band.get("lo") is not None:
+            col.caption(t("cal_ci", lo=_fmt(band.get("lo")), hi=_fmt(band.get("hi"))))
+
+    # ── Confusion matrix heatmap (human rows × judge cols) ───────────────────
+    cm = o.get("confusion_matrix")
+    labels = o.get("labels")
+    if cm and labels:
+        st.markdown(f"### {t('cal_confusion')}")
+        st.caption(t("cal_confusion_sub"))
+        try:
+            import plotly.graph_objects as go
+            z = [[cm.get(h, {}).get(j, 0) for j in labels] for h in labels]
+            fig = go.Figure(go.Heatmap(
+                z=z, x=labels, y=labels, colorscale="Purples",
+                text=z, texttemplate="%{text}", textfont=dict(size=14, color="#1A1430"),
+                hovertemplate=f"{t('cal_human')}: %{{y}}<br>{t('cal_judge')}: %{{x}}<br>n=%{{z}}<extra></extra>",
+                showscale=False))
+            fig.update_layout(
+                height=max(280, 70 * len(labels)),
+                margin=dict(l=10, r=10, t=10, b=10),
+                xaxis=dict(title=t("cal_judge"), side="top",
+                           tickfont=dict(color="#CFC6EA"), title_font=dict(color="#A78BFA")),
+                yaxis=dict(title=t("cal_human"), autorange="reversed",
+                           tickfont=dict(color="#CFC6EA"), title_font=dict(color="#A78BFA")),
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        except Exception:
+            import pandas as pd
+            st.dataframe(pd.DataFrame(cm).T, width="stretch")
+
+    # ── Per-metric κ ─────────────────────────────────────────────────────────
     per = data.get("per_metric", {})
-    if per:
-        import pandas as pd
-        rows = [{"metric": k, "pearson": v.get("pearson"), "kappa": v.get("cohen_kappa"),
-                 "mae": v.get("mae"), "agreement": v.get("agreement_rate")}
-                for k, v in per.items()]
-        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    if len(per) > 1:
+        st.markdown(f"### {t('cal_per_metric_hdr')}")
+        items = sorted(per.items(),
+                       key=lambda kv: (kv[1].get("cohen_kappa") or -1), reverse=True)
+        bm_bar([k for k, _ in items],
+               [(v.get("cohen_kappa") or 0) for _, v in items],
+               value_fmt="{:.2f}", color=VIOLET["400"])
+
+    # ── Isotonic recalibration: before / after on held-out split ─────────────
+    rc = data.get("recalibration")
+    if rc and rc.get("raw") and rc.get("calibrated"):
+        st.markdown(f"### {t('cal_recal_hdr')}")
+        st.caption(t("cal_recal_sub"))
+        raw, cal = rc["raw"], rc["calibrated"]
+        r1, r2, r3 = st.columns(3)
+        # κ ↑ better, MAE ↓ better → show delta with correct direction
+        rk, ck = raw.get("cohen_kappa"), cal.get("cohen_kappa")
+        rm, cm2 = raw.get("mae"), cal.get("mae")
+        r1.metric("Cohen's κ", _fmt(ck),
+                  delta=_fmt((ck or 0) - (rk or 0)) if isinstance(ck, (int, float)) else None)
+        r2.metric(t("cal_mae"), _fmt(cm2),
+                  delta=_fmt((cm2 or 0) - (rm or 0)) if isinstance(cm2, (int, float)) else None,
+                  delta_color="inverse")
+        r3.metric("Pearson r", _fmt(cal.get("pearson")),
+                  delta=_fmt((cal.get("pearson") or 0) - (raw.get("pearson") or 0)))
+        st.caption(f'{t("cal_recal_raw")}: κ={_fmt(rk)} · MAE={_fmt(rm)}  →  '
+                   f'{t("cal_recal_after")}: κ={_fmt(ck)} · MAE={_fmt(cm2)}')
 
 
 EMBEDDING_MODELS = ["BAAI/bge-small-en-v1.5", "text-embedding-ada-002"]
