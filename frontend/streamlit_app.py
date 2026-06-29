@@ -776,13 +776,16 @@ def page_dashboard():
         st.error(f"{t('fetch_summary_failed')}: {data}")
         return
 
-    totals = data.get("totals", data)
+    # /usage/summary returns: total_cost_usd, total_input_tokens, total_output_tokens,
+    # per_model (dict provider/model→stats), per_day (dict day→stats).
+    total_cost = float(data.get("total_cost_usd", 0) or 0)
+    per_model = data.get("per_model", {}) or {}
     c1, c2, c3, c4 = st.columns(4)
-    kpi_card(c1, "💰", t("m_total_cost"), f"${float(totals.get('cost_usd', 0)):.4f}", "#34D399")
-    kpi_card(c2, "📥", t("m_input_tokens"), f"{int(totals.get('input_tokens', 0)):,}", "#60A5FA")
-    kpi_card(c3, "🪙", t("m_output_tokens"), f"{int(totals.get('output_tokens', 0)):,}", VIOLET["400"])
-    kpi_card(c4, "🤖", t("m_models_count"), str(len(data.get("by_model", []))), "#FBBF24")
-    if float(totals.get("cost_usd", 0)) == 0:
+    kpi_card(c1, "💰", t("m_total_cost"), f"${total_cost:.4f}", "#34D399")
+    kpi_card(c2, "📥", t("m_input_tokens"), f"{int(data.get('total_input_tokens', 0) or 0):,}", "#60A5FA")
+    kpi_card(c3, "🪙", t("m_output_tokens"), f"{int(data.get('total_output_tokens', 0) or 0):,}", VIOLET["400"])
+    kpi_card(c4, "🤖", t("m_models_count"), str(len(per_model)), "#FBBF24")
+    if total_cost == 0:
         st.caption(t("dash_mock_hint"))
 
     # ── مؤشرات الجودة (متوسط أهم المقاييس عبر آخر التشغيلات المكتملة) ───────
@@ -832,7 +835,8 @@ def page_dashboard():
             except Exception:
                 _quality_bar()
 
-    by_model = data.get("by_model", [])
+    # per_model is a dict keyed "provider/model" → flatten to rows for table/chart
+    by_model = [{"model": k, **v} for k, v in per_model.items()]
     if by_model:
         section(t("breakdown_by_model"), t("scope_workspace"), SCOPE_WS)
         try:
@@ -860,16 +864,16 @@ def page_dashboard():
         except Exception:
             st.dataframe(by_model, width="stretch", hide_index=True)
 
-    per_day = data.get("per_day") or data.get("daily")
+    # per_day is a dict keyed by day → ordered list of {day, cost_usd}
+    per_day = data.get("per_day", {}) or {}
     if per_day:
         section(t("daily_spend"), t("scope_workspace"), SCOPE_WS)
         try:
             import pandas as pd
-            df = pd.DataFrame(per_day)
-            if "day" in df and "cost_usd" in df:
-                bm_area(df["day"].tolist(),
-                        pd.to_numeric(df["cost_usd"], errors="coerce").fillna(0).tolist(),
-                        value_fmt="${:.4f}", color=VIOLET["500"])
+            days = sorted(per_day.items())
+            bm_area([k for k, _ in days],
+                    [float((v or {}).get("cost_usd", 0) or 0) for _, v in days],
+                    value_fmt="${:.4f}", color=VIOLET["500"])
         except Exception:
             st.json(per_day)
 

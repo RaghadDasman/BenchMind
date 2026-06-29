@@ -18,16 +18,22 @@ from app.services.cost import rollup
 router = APIRouter(prefix="/usage", tags=["usage"])
 
 
-@router.get("/summary", dependencies=[Depends(require_any_role)])
+@router.get("/summary")
 async def usage_summary(
     days: int = Query(7, ge=1, le=365, description="Look-back window in days (e.g. 7 or 30)"),
+    principal: dict = Depends(require_any_role),
     db: AsyncSession = Depends(get_db_with_rls),
 ):
     """
     Token + cost rollup over the last `days` days for the current workspace.
     Returns totals, per-model breakdown (flagged when cost is a self-hosted
     estimate), and a per-day spend series.
+
+    Scoped EXPLICITLY to the caller's workspace (projects.workspace_id) rather
+    than relying on RLS — the app may connect as a superuser for whom RLS is
+    bypassed, which would otherwise aggregate spend across ALL workspaces.
     """
+    ws = principal.get("workspace_id")
     rows = (await db.execute(text("""
         SELECT to_char(r.created_at, 'YYYY-MM-DD') AS day,
                mc.provider                          AS provider,
@@ -37,9 +43,11 @@ async def usage_summary(
                er.cost_usd                          AS cost_usd
         FROM evaluation_results er
         JOIN evaluation_runs r        ON r.id  = er.run_id
+        JOIN projects p               ON p.id  = r.project_id
         JOIN model_configurations mc  ON mc.id = r.model_config_id
         WHERE r.created_at >= NOW() - make_interval(days => :days)
-    """), {"days": days})).fetchall()
+          AND p.workspace_id = CAST(:ws AS uuid)
+    """), {"days": days, "ws": str(ws)})).fetchall()
 
     records = [{
         "day": x.day, "provider": x.provider, "model": x.model,
