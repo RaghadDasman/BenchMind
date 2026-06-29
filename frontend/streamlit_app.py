@@ -450,6 +450,124 @@ def bm_bar(labels, values, *, value_fmt="{:.2f}", color=None,
                      color=color)
 
 
+# Distinct, theme-friendly palette for multi-series charts (radar / overlays).
+SERIES_COLORS = ["#A78BFA", "#34D399", "#60A5FA", "#FBBF24",
+                 "#F472B6", "#22D3EE", "#FB923C", "#A3E635"]
+
+
+def _rgba(hexc: str, a: float) -> str:
+    h = hexc.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r},{g},{b},{a})"
+
+
+def _polar_layout(height: int, legend: bool):
+    return dict(
+        polar=dict(
+            radialaxis=dict(range=[0, 1], gridcolor="rgba(167,139,250,0.2)",
+                            tickfont=dict(color="#8E83B3", size=10)),
+            angularaxis=dict(gridcolor="rgba(167,139,250,0.2)",
+                             tickfont=dict(color="#CFC6EA", size=11)),
+            bgcolor="rgba(0,0,0,0)"),
+        paper_bgcolor="rgba(0,0,0,0)", height=height,
+        margin=dict(l=60, r=60, t=30, b=30), showlegend=legend,
+        legend=dict(font=dict(color="#CFC6EA", size=11), orientation="h",
+                    yanchor="bottom", y=-0.18, xanchor="center", x=0.5))
+
+
+def bm_radar(categories, series, *, height=420) -> bool:
+    """Radar/spider chart. `series` = list of (name, values, color). Overlays
+    multiple series (e.g. models) on shared axes. Returns False on failure so
+    callers can fall back to bars."""
+    try:
+        import plotly.graph_objects as go
+        cats = list(categories) + [categories[0]]
+        fig = go.Figure()
+        for name, vals, color in series:
+            r = [float(v or 0) for v in vals] + [float(vals[0] or 0)]
+            fig.add_trace(go.Scatterpolar(
+                r=r, theta=cats, name=name, fill="toself",
+                line=dict(color=color, width=2), fillcolor=_rgba(color, 0.14),
+                hovertemplate="%{theta}: %{r:.2f}<extra>" + name + "</extra>"))
+        fig.update_layout(**_polar_layout(height, legend=len(series) > 1))
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        return True
+    except Exception:
+        return False
+
+
+def bm_area(labels, values, *, value_fmt="{:.2f}", color=None, height=300) -> None:
+    """Filled area/line — the right shape for a time series (e.g. daily spend)."""
+    color = color or VIOLET["500"]
+    vals = [float(v or 0) for v in values]
+    try:
+        import plotly.graph_objects as go
+        fig = go.Figure(go.Scatter(
+            x=list(labels), y=vals, mode="lines+markers", fill="tozeroy",
+            line=dict(color=color, width=2.5, shape="spline"),
+            fillcolor=_rgba(color, 0.18), marker=dict(color=color, size=6),
+            hovertemplate="%{x}: " + value_fmt.replace("{:", "%{y:").rstrip("}") + "}<extra></extra>"))
+        fig.update_layout(
+            height=height, margin=dict(l=10, r=20, t=10, b=10),
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            xaxis=dict(showgrid=False, tickfont=dict(color="#CFC6EA", size=11)),
+            yaxis=dict(showgrid=True, gridcolor="rgba(167,139,250,0.12)",
+                       tickfont=dict(color="#8E83B3", size=10), rangemode="tozero"),
+            showlegend=False)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    except Exception:
+        bm_bar(labels, vals, value_fmt=value_fmt, color=color, horizontal=False)
+
+
+def bm_donut(labels, values, *, value_fmt="{:.4f}", color_seq=None, height=300) -> None:
+    """Donut chart — share of a whole (e.g. cost split across models)."""
+    color_seq = color_seq or SERIES_COLORS
+    vals = [float(v or 0) for v in values]
+    try:
+        import plotly.graph_objects as go
+        fig = go.Figure(go.Pie(
+            labels=list(labels), values=vals, hole=0.58, sort=False,
+            marker=dict(colors=color_seq[:len(vals)],
+                        line=dict(color="rgba(18,13,31,0.6)", width=2)),
+            textinfo="percent", textfont=dict(color="#1A1430", size=12),
+            hovertemplate="%{label}: " + value_fmt.replace("{:", "%{value:").rstrip("}") + "} (%{percent})<extra></extra>"))
+        fig.update_layout(
+            height=height, margin=dict(l=10, r=10, t=10, b=10),
+            paper_bgcolor="rgba(0,0,0,0)",
+            legend=dict(font=dict(color="#CFC6EA", size=11)))
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    except Exception:
+        bm_bar(labels, vals, value_fmt=value_fmt, color=color_seq[0])
+
+
+def bm_diverging(labels, values, *, value_fmt="{:+.3f}", height=None) -> None:
+    """Diverging horizontal bars: green for ≥0 (improved), red for <0 (regressed).
+    Ideal for per-metric deltas (candidate − baseline)."""
+    vals = [float(v or 0) for v in values]
+    labs = [str(l) for l in labels]
+    try:
+        import plotly.graph_objects as go
+        colors = ["#34D399" if v >= 0 else "#F87171" for v in vals]
+        text = [value_fmt.format(v) for v in vals]
+        m = max((abs(v) for v in vals), default=1) or 1
+        fig = go.Figure(go.Bar(
+            x=vals, y=labs, orientation="h", marker=dict(color=colors),
+            text=text, textposition="outside",
+            textfont=dict(color="#E6E0F7", size=12), width=0.6,
+            hovertemplate="%{y}: %{x:+.3f}<extra></extra>"))
+        fig.update_layout(
+            height=height or max(150, 44 * len(labs) + 50),
+            margin=dict(l=8, r=40, t=10, b=10), bargap=0.35, showlegend=False,
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            xaxis=dict(range=[-m * 1.25, m * 1.25], zeroline=True,
+                       zerolinecolor="rgba(167,139,250,0.35)", visible=False),
+            yaxis=dict(autorange="reversed", showgrid=False,
+                       tickfont=dict(color="#CFC6EA", size=12)))
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    except Exception:
+        bm_bar(labels, vals, value_fmt=value_fmt)
+
+
 def kpi_card(container, icon: str, label: str, value: str, color: str) -> None:
     """A styled KPI card (icon + accent colour) — a richer replacement for st.metric."""
     container.markdown(
@@ -725,11 +843,15 @@ def page_dashboard():
             with cA:
                 st.dataframe(by_model, width="stretch", hide_index=True)
             with cB:
-                if "cost_usd" in dfm.columns and pd.to_numeric(dfm["cost_usd"], errors="coerce").fillna(0).sum() > 0:
+                cost_series = pd.to_numeric(dfm.get("cost_usd"), errors="coerce").fillna(0) \
+                    if "cost_usd" in dfm.columns else None
+                if cost_series is not None and cost_series.sum() > 0:
                     st.caption(t("cost_by_model"))
-                    bm_bar(dfm[label_col].tolist(),
-                           pd.to_numeric(dfm["cost_usd"], errors="coerce").fillna(0).tolist(),
-                           value_fmt="${:.4f}", color=VIOLET["400"])
+                    if len(dfm) <= 8:   # donut reads well only for a few slices
+                        bm_donut(dfm[label_col].tolist(), cost_series.tolist(), value_fmt="${:.4f}")
+                    else:
+                        bm_bar(dfm[label_col].tolist(), cost_series.tolist(),
+                               value_fmt="${:.4f}", color=VIOLET["400"])
                 elif "output_tokens" in dfm.columns:
                     st.caption(t("tokens_by_model"))
                     bm_bar(dfm[label_col].tolist(),
@@ -745,9 +867,9 @@ def page_dashboard():
             import pandas as pd
             df = pd.DataFrame(per_day)
             if "day" in df and "cost_usd" in df:
-                bm_bar(df["day"].tolist(),
-                       pd.to_numeric(df["cost_usd"], errors="coerce").fillna(0).tolist(),
-                       value_fmt="${:.4f}", color=VIOLET["500"], horizontal=False)
+                bm_area(df["day"].tolist(),
+                        pd.to_numeric(df["cost_usd"], errors="coerce").fillna(0).tolist(),
+                        value_fmt="${:.4f}", color=VIOLET["500"])
         except Exception:
             st.json(per_day)
 
@@ -1251,9 +1373,12 @@ def _render_runs(pid):
                         df = pd.DataFrame(summaries)
                         if "metric_name" in df and "mean" in df:
                             st.caption(t("metric_mean_caption"))
-                            bm_bar(df["metric_name"].tolist(),
-                                   pd.to_numeric(df["mean"], errors="coerce").fillna(0).tolist(),
-                                   value_fmt="{:.2f}", color=VIOLET["500"])
+                            _names = df["metric_name"].tolist()
+                            _means = pd.to_numeric(df["mean"], errors="coerce").fillna(0).tolist()
+                            # quality profile as a radar when ≥3 metrics, else bars
+                            if not (len(_names) >= 3 and
+                                    bm_radar(_names, [(t("a_run"), _means, VIOLET["400"])])):
+                                bm_bar(_names, _means, value_fmt="{:.2f}", color=VIOLET["500"])
                         st.dataframe(summaries, width="stretch", hide_index=True)
 
                     st.markdown(f"##### {t('download_reports')}")
@@ -1357,13 +1482,33 @@ def page_comparison():
     import pandas as pd
     df = pd.DataFrame(rows)
     st.dataframe(df, width="stretch", hide_index=True)
-    for col in ("faithfulness", "answer_relevance", "coherence", "rougeL", "token_f1"):
-        if col in df.columns and df[col].apply(lambda v: isinstance(v, (int, float))).any():
-            st.caption(t("compare_of", col=col))
-            bm_bar(df["model_name"].tolist(),
-                   pd.to_numeric(df[col], errors="coerce").fillna(0).tolist(),
-                   value_fmt="{:.3f}", color=VIOLET["500"])
-            break
+
+    def _num(x):
+        v = pd.to_numeric(x, errors="coerce")
+        return 0.0 if pd.isna(v) else float(v)
+
+    # Quality profile across models — a multi-model radar shows every metric for
+    # every model at once (far stronger than one bar of one metric).
+    QUAL = [("faithfulness", "Faithfulness"), ("answer_relevance", "Answer rel."),
+            ("coherence", "Coherence"), ("rougeL", "ROUGE-L"), ("token_f1", "Token F1"),
+            ("relaxed_match", "Relaxed match"), ("exact_match", "Exact match")]
+    present = [(c, lab) for c, lab in QUAL
+               if c in df.columns and pd.to_numeric(df[c], errors="coerce").notna().any()]
+    drawn = False
+    if len(present) >= 3 and "model_name" in df.columns:
+        st.caption(t("cmp_quality_radar"))
+        cats = [lab for _, lab in present]
+        series = [(str(r.get("model_name", "?")),
+                   [_num(r.get(c)) for c, _ in present],
+                   SERIES_COLORS[i % len(SERIES_COLORS)])
+                  for i, (_, r) in enumerate(df.iterrows())]
+        drawn = bm_radar(cats, series)
+    if not drawn and present:
+        col = present[0][0]
+        st.caption(t("compare_of", col=col))
+        bm_bar(df["model_name"].tolist(),
+               pd.to_numeric(df[col], errors="coerce").fillna(0).tolist(),
+               value_fmt="{:.3f}", color=VIOLET["500"])
 
 
 def page_calibration():
@@ -1634,7 +1779,14 @@ def page_rag():
             rankings = d.get("rankings", [])
             if rankings:
                 import pandas as pd
-                st.dataframe(pd.DataFrame(rankings), width="stretch", hide_index=True)
+                rdf = pd.DataFrame(rankings)
+                st.dataframe(rdf, width="stretch", hide_index=True)
+                if "composite_score" in rdf.columns:
+                    st.caption(t("rag_score_by_config"))
+                    cfg = [f'{r.get("chunk_size","?")}/{r.get("chunk_overlap","?")}/k{r.get("top_k","?")}'
+                           for r in rankings]
+                    bm_bar(cfg, pd.to_numeric(rdf["composite_score"], errors="coerce").fillna(0).tolist(),
+                           value_fmt="{:.3f}", color=VIOLET["400"])
 
 
 SEVERITY_COLORS = {"critical": "#F87171", "high": "#FB923C",
@@ -1724,6 +1876,11 @@ def page_regression():
             "Δ": x.get("delta"), "trusted": x.get("trusted"),
         } for x in rows])
         st.dataframe(df, width="stretch", hide_index=True)
+        deltas = [(x.get("metric"), x.get("delta")) for x in rows
+                  if isinstance(x.get("delta"), (int, float))]
+        if deltas:
+            st.caption(t("reg_delta_chart"))
+            bm_diverging([m for m, _ in deltas], [d for _, d in deltas])
         if r.get("report_only"):
             st.caption("⚠️ " + t("reg_report_only", metrics=", ".join(r["report_only"])))
 
