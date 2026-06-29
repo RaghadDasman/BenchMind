@@ -788,149 +788,116 @@ def page_dashboard():
     if total_cost == 0:
         st.caption(t("dash_mock_hint"))
 
-    # ── مؤشرات الجودة (متوسط أهم المقاييس عبر آخر التشغيلات المكتملة) ───────
+    import pandas as pd
+    st.markdown("<div style='height:.4rem'></div>", unsafe_allow_html=True)
+
+    # ── نظرة سريعة: رادار الجودة (مشروع) | دونات التكلفة (مساحة عمل) جنبًا لجنب ──
     _qp = st.session_state.get("current_project")
-    if _qp:
-        quality, n_q = _quality_overview(_qp["id"])
+    quality, n_q = (_quality_overview(_qp["id"]) if _qp else ({}, 0))
+    by_model = [{"model": k, **v} for k, v in per_model.items()]
+    dfm = pd.DataFrame(by_model) if by_model else None
+
+    g_left, g_right = st.columns(2)
+    with g_left:
         if quality:
             section(t("quality_overview"), _qp.get("name", ""), SCOPE_PROJ)
             st.caption(t("quality_overview_sub", n=n_q))
             order = sorted(quality.items(), key=lambda x: x[1], reverse=True)
-            qcols = st.columns(min(4, len(order)))
-            for col, (m, v) in zip(qcols, order[:4]):
-                col.metric(m, f"{v:.2f}")
-            metrics_list = [m for m, _ in order]
+            cats = [m for m, _ in order]
             scores = [round(v, 3) for _, v in order]
-
-            def _quality_bar():
-                bm_bar(metrics_list, scores, value_fmt="{:.2f}", color=VIOLET["500"])
-
-            try:
-                # Radar chart when there are ≥3 metrics (needs ≥3 axes); else bars.
-                if len(order) >= 3:
-                    import plotly.graph_objects as go
-                    fig = go.Figure(go.Scatterpolar(
-                        r=scores + [scores[0]],
-                        theta=metrics_list + [metrics_list[0]],
-                        fill="toself",
-                        line=dict(color=VIOLET["400"], width=2),
-                        fillcolor="rgba(139,92,246,0.35)",
-                        hovertemplate="%{theta}: %{r:.2f}<extra></extra>",
-                    ))
-                    fig.update_layout(
-                        polar=dict(
-                            radialaxis=dict(range=[0, 1], gridcolor="rgba(167,139,250,0.2)",
-                                            tickfont=dict(color="#8E83B3", size=10)),
-                            angularaxis=dict(gridcolor="rgba(167,139,250,0.2)",
-                                             tickfont=dict(color="#CFC6EA", size=11)),
-                            bgcolor="rgba(0,0,0,0)",
-                        ),
-                        paper_bgcolor="rgba(0,0,0,0)",
-                        margin=dict(l=60, r=60, t=30, b=30),
-                        height=380, showlegend=False,
-                    )
-                    st.plotly_chart(fig, width="stretch")
+            if not (len(order) >= 3 and
+                    bm_radar(cats, [(t("quality_overview"), scores, VIOLET["400"])], height=330)):
+                bm_bar(cats, scores, value_fmt="{:.2f}", color=VIOLET["500"])
+    with g_right:
+        if dfm is not None:
+            cost_sum = (pd.to_numeric(dfm.get("cost_usd"), errors="coerce").fillna(0).sum()
+                        if "cost_usd" in dfm.columns else 0)
+            if cost_sum > 0:
+                section(t("breakdown_by_model"), t("scope_workspace"), SCOPE_WS)
+                st.caption(t("cost_by_model"))
+                costs = pd.to_numeric(dfm["cost_usd"], errors="coerce").fillna(0).tolist()
+                if len(dfm) <= 8:
+                    bm_donut(dfm["model"].tolist(), costs, value_fmt="${:.4f}", height=330)
                 else:
-                    _quality_bar()
-            except Exception:
-                _quality_bar()
+                    bm_bar(dfm["model"].tolist(), costs, value_fmt="${:.4f}", color=VIOLET["400"])
+            elif "output_tokens" in dfm.columns:
+                section(t("breakdown_by_model"), t("scope_workspace"), SCOPE_WS)
+                st.caption(t("tokens_by_model"))
+                bm_bar(dfm["model"].tolist(),
+                       pd.to_numeric(dfm["output_tokens"], errors="coerce").fillna(0).tolist(),
+                       value_fmt="{:,.0f}", color=VIOLET["400"])
 
-    # per_model is a dict keyed "provider/model" → flatten to rows for table/chart
-    by_model = [{"model": k, **v} for k, v in per_model.items()]
+    # تفاصيل كل نموذج — مطويّة لإبقاء اللوحة نظيفة
     if by_model:
-        section(t("breakdown_by_model"), t("scope_workspace"), SCOPE_WS)
-        try:
-            import pandas as pd
-            dfm = pd.DataFrame(by_model)
-            label_col = "model" if "model" in dfm.columns else dfm.columns[0]
-            cA, cB = st.columns([3, 2])
-            with cA:
-                st.dataframe(by_model, width="stretch", hide_index=True)
-            with cB:
-                cost_series = pd.to_numeric(dfm.get("cost_usd"), errors="coerce").fillna(0) \
-                    if "cost_usd" in dfm.columns else None
-                if cost_series is not None and cost_series.sum() > 0:
-                    st.caption(t("cost_by_model"))
-                    if len(dfm) <= 8:   # donut reads well only for a few slices
-                        bm_donut(dfm[label_col].tolist(), cost_series.tolist(), value_fmt="${:.4f}")
-                    else:
-                        bm_bar(dfm[label_col].tolist(), cost_series.tolist(),
-                               value_fmt="${:.4f}", color=VIOLET["400"])
-                elif "output_tokens" in dfm.columns:
-                    st.caption(t("tokens_by_model"))
-                    bm_bar(dfm[label_col].tolist(),
-                           pd.to_numeric(dfm["output_tokens"], errors="coerce").fillna(0).tolist(),
-                           value_fmt="{:,.0f}", color=VIOLET["400"])
-        except Exception:
+        with st.expander(t("breakdown_by_model")):
             st.dataframe(by_model, width="stretch", hide_index=True)
 
-    # per_day is a dict keyed by day → ordered list of {day, cost_usd}
+    # ── الإنفاق اليومي (سلسلة زمنية بعرض كامل) ───────────────────────────────
     per_day = data.get("per_day", {}) or {}
     if per_day:
         section(t("daily_spend"), t("scope_workspace"), SCOPE_WS)
         try:
-            import pandas as pd
-            days = sorted(per_day.items())
-            bm_area([k for k, _ in days],
-                    [float((v or {}).get("cost_usd", 0) or 0) for _, v in days],
+            days_items = sorted(per_day.items())
+            bm_area([k for k, _ in days_items],
+                    [float((v or {}).get("cost_usd", 0) or 0) for _, v in days_items],
                     value_fmt="${:.4f}", color=VIOLET["500"])
         except Exception:
             st.json(per_day)
 
-    # ── أحدث التشغيلات للمشروع الحالي (شارات حالة ملوّنة، لا جدول خام) ───────
+    # ── أحدث التشغيلات (مشروع) | أحدث المشاريع (مساحة عمل) جنبًا لجنب ──────────
     proj = st.session_state.get("current_project")
-    section(t("recent_runs"), proj.get("name", "") if proj else "", SCOPE_PROJ)
-    if not proj:
-        st.info(t("select_project_dash"))
-    else:
-        rok, rdata = api.list_runs(proj["id"], page=1, page_size=8)
-        runs = rdata.get("items", []) if rok else []
-        if runs:
-            for r in runs:
-                created = (r.get("created_at") or "")[:16].replace("T", " ")
-                failed = r.get("failed_rows", 0) or 0
-                fail_txt = (f'<span style="color:#F87171; font-size:.8rem">⚠ {failed} failed</span>'
-                            if failed else "")
-                st.markdown(
-                    '<div style="display:flex; align-items:center; gap:.8rem; padding:.55rem .85rem; '
-                    'margin:.3rem 0; background:rgba(255,255,255,.025); '
-                    'border:1px solid rgba(167,139,250,.15); border-radius:12px">'
-                    f'{status_badge(r.get("status"))}'
-                    f'<span style="color:#E6E0F7; font-weight:600">{r.get("processed_rows", 0)}/{r.get("total_rows", 0)} rows</span>'
-                    f'{fail_txt}'
-                    f'<span style="color:#8E83B3; font-size:.82rem">{created}</span>'
-                    f'<span style="color:#A78BFA; font-size:.82rem; font-weight:600; margin-inline-start:auto">{r.get("model_name") or t("a_run")}</span>'
-                    '</div>', unsafe_allow_html=True)
-        else:
-            empty_state("📭", t("no_runs_yet"), t("ec_runs"))
 
-    # ── أحدث المشاريع في مساحة العمل (صفوف أنيقة متناسقة مع أحدث التشغيلات) ──
-    section(t("recent_projects"), t("scope_workspace"), SCOPE_WS)
-    pok, pdata = api.list_projects(page=1, page_size=10)
-    projects = pdata.get("items", []) if pok else []
-    if not pok:
-        st.error(f"{t('fetch_projects_failed')}: {pdata}")
-    elif projects:
-        cur_id = (proj or {}).get("id")
-        for p in projects:
-            created = (p.get("created_at") or "")[:16].replace("T", " ")
-            desc = (p.get("description") or "").strip()
-            desc_txt = (f'<span style="color:#B9AEDC; opacity:.8; font-size:.84rem">{desc}</span>'
-                        if desc else "")
-            is_cur = p.get("id") == cur_id
-            dot = ('<span style="color:#A78BFA; font-size:.7rem; font-weight:700; '
-                   'margin-inline-start:.4rem">● ' + t("scope_project_current") + '</span>') if is_cur else ""
+    def _recent_runs_panel():
+        section(t("recent_runs"), proj.get("name", "") if proj else "", SCOPE_PROJ)
+        if not proj:
+            st.info(t("select_project_dash")); return
+        rok, rdata = api.list_runs(proj["id"], page=1, page_size=6)
+        runs = rdata.get("items", []) if rok else []
+        if not runs:
+            empty_state("📭", t("no_runs_yet"), t("ec_runs")); return
+        for r in runs:
+            failed = r.get("failed_rows", 0) or 0
+            fail_txt = (f'<span style="color:#F87171; font-size:.78rem">⚠ {failed}</span>'
+                        if failed else "")
             st.markdown(
-                '<div style="display:flex; align-items:center; gap:.8rem; padding:.55rem .85rem; '
+                '<div style="display:flex; align-items:center; gap:.6rem; padding:.5rem .8rem; '
                 'margin:.3rem 0; background:rgba(255,255,255,.025); '
                 'border:1px solid rgba(167,139,250,.15); border-radius:12px">'
-                f'<span style="font-size:1.05rem">📂</span>'
-                f'<span style="color:#F1EBFF; font-weight:600">{p.get("name", "—")}</span>{dot}'
-                f'{desc_txt}'
-                f'<span style="color:#8E83B3; font-size:.82rem; margin-inline-start:auto">{created}</span>'
+                f'{status_badge(r.get("status"))}'
+                f'<span style="color:#E6E0F7; font-weight:600; font-size:.85rem">'
+                f'{r.get("processed_rows", 0)}/{r.get("total_rows", 0)}</span>{fail_txt}'
+                f'<span style="color:#A78BFA; font-size:.8rem; font-weight:600; '
+                f'margin-inline-start:auto">{r.get("model_name") or t("a_run")}</span>'
                 '</div>', unsafe_allow_html=True)
-    else:
-        empty_state("📂", t("no_projects"), t("ec_projects"))
+
+    def _recent_projects_panel():
+        section(t("recent_projects"), t("scope_workspace"), SCOPE_WS)
+        pok, pdata = api.list_projects(page=1, page_size=6)
+        projects = pdata.get("items", []) if pok else []
+        if not pok:
+            st.error(f"{t('fetch_projects_failed')}: {pdata}"); return
+        if not projects:
+            empty_state("📂", t("no_projects"), t("ec_projects")); return
+        cur_id = (proj or {}).get("id")
+        for p in projects:
+            created = (p.get("created_at") or "")[:10]
+            dot = ('<span style="color:#A78BFA; font-size:.68rem; font-weight:700; '
+                   'margin-inline-start:.35rem">●</span>') if p.get("id") == cur_id else ""
+            st.markdown(
+                '<div style="display:flex; align-items:center; gap:.6rem; padding:.5rem .8rem; '
+                'margin:.3rem 0; background:rgba(255,255,255,.025); '
+                'border:1px solid rgba(167,139,250,.15); border-radius:12px">'
+                f'<span style="font-size:1rem">📂</span>'
+                f'<span style="color:#F1EBFF; font-weight:600; font-size:.88rem">'
+                f'{p.get("name", "—")}</span>{dot}'
+                f'<span style="color:#8E83B3; font-size:.8rem; margin-inline-start:auto">{created}</span>'
+                '</div>', unsafe_allow_html=True)
+
+    rl, rr = st.columns(2)
+    with rl:
+        _recent_runs_panel()
+    with rr:
+        _recent_projects_panel()
 
 
 def page_projects():
