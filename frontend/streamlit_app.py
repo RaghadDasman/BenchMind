@@ -355,11 +355,19 @@ PROVIDERS = ["groq", "openai", "anthropic", "huggingface", "ollama", "custom", "
 # مكوّنات عرض
 # ─────────────────────────────────────────────────────────────────────────────
 
-def page_header(eyebrow: str, title: str, subtitle: str = "") -> None:
+def page_header(eyebrow: str, title: str, subtitle: str = "",
+                scope: str = "", scope_color: str = "") -> None:
     sub = f'<p>{subtitle}</p>' if subtitle else ""
+    chip = ""
+    if scope:
+        c = scope_color or "#60A5FA"
+        chip = (f'<div style="margin-top:.85rem">'
+                f'<span style="font-size:.72rem; font-weight:700; padding:.22rem .75rem; '
+                f'border-radius:999px; background:{c}1f; color:{c}; border:1px solid {c}55; '
+                f'letter-spacing:.02em">{scope}</span></div>')
     st.markdown(
         f'<div class="bm-hero"><div class="bm-eyebrow">{eyebrow}</div>'
-        f'<h1>{title}</h1>{sub}</div>',
+        f'<h1>{title}</h1>{sub}{chip}</div>',
         unsafe_allow_html=True,
     )
 
@@ -800,7 +808,8 @@ def page_dashboard():
 
 
 def page_projects():
-    page_header(t("proj_eyebrow"), t("nav_projects"), t("proj_sub"))
+    page_header(t("proj_eyebrow"), t("nav_projects"), t("proj_sub"),
+                scope=f'◧ {t("scope_workspace")}', scope_color=SCOPE_WS)
     with st.expander(t("create_project"), expanded=False):
         with st.form("create_project"):
             name = st.text_input(t("project_name"))
@@ -834,7 +843,8 @@ def page_datasets():
     proj = require_project()
     if not proj:
         return
-    page_header(t("data_eyebrow"), t("nav_datasets"), t("data_sub"))
+    page_header(t("data_eyebrow"), t("nav_datasets"), t("data_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
 
     ds_ok, ds_data = api.list_datasets(pid)
@@ -963,7 +973,8 @@ def page_prompts():
     proj = require_project()
     if not proj:
         return
-    page_header(t("prompt_eyebrow"), t("nav_prompts"), t("prompt_sub"))
+    page_header(t("prompt_eyebrow"), t("nav_prompts"), t("prompt_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
 
     with st.expander(t("create_prompt"), expanded=False):
@@ -1000,7 +1011,8 @@ def page_prompts():
 
 
 def page_model_configs():
-    page_header(t("model_eyebrow"), t("nav_models"), t("model_sub"))
+    page_header(t("model_eyebrow"), t("nav_models"), t("model_sub"),
+                scope=f'◧ {t("scope_workspace")}', scope_color=SCOPE_WS)
     with st.expander(t("add_model"), expanded=False):
         with st.form("create_mc"):
             name = st.text_input(t("config_name"))
@@ -1080,7 +1092,8 @@ TASK_DEFAULT_METRICS = {
 
 
 def page_eval_templates():
-    page_header(t("tpl_eyebrow"), t("nav_templates"), t("tpl_sub"))
+    page_header(t("tpl_eyebrow"), t("nav_templates"), t("tpl_sub"),
+                scope=f'◧ {t("scope_workspace")}', scope_color=SCOPE_WS)
     with st.expander(t("create_tpl"), expanded=False):
         # Task type is OUTSIDE the form so the metric defaults react instantly to it.
         task = st.selectbox(t("task_type"), TASK_TYPES, key="tpl_task")
@@ -1135,7 +1148,8 @@ def page_runs():
     proj = require_project()
     if not proj:
         return
-    page_header(t("run_eyebrow"), t("nav_runs"), t("run_sub"))
+    page_header(t("run_eyebrow"), t("nav_runs"), t("run_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
 
     with st.expander(t("run_new"), expanded=False):
@@ -1285,7 +1299,8 @@ def page_comparison():
     proj = require_project()
     if not proj:
         return
-    page_header(t("cmp_eyebrow"), t("nav_comparison"), t("cmp_sub"))
+    page_header(t("cmp_eyebrow"), t("nav_comparison"), t("cmp_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
     ok, data = api.list_runs(pid)
     runs = [r for r in data.get("items", []) if r.get("status") == "completed"] if ok else []
@@ -1352,7 +1367,8 @@ def page_comparison():
 
 
 def page_calibration():
-    page_header(t("cal_eyebrow"), t("nav_calibration"), t("cal_sub"))
+    page_header(t("cal_eyebrow"), t("nav_calibration"), t("cal_sub"),
+                scope=f'◧ {t("scope_workspace")}', scope_color=SCOPE_WS)
     st.caption(t("cal_caption"))
     tol = st.slider(t("tolerance"), 0.0, 1.0, 0.2, 0.05)
     if not st.button(t("run_calibration_btn")):
@@ -1472,7 +1488,8 @@ def page_rag():
     proj = require_project()
     if not proj:
         return
-    page_header(t("rag_eyebrow"), t("nav_rag"), t("rag_sub"))
+    page_header(t("rag_eyebrow"), t("nav_rag"), t("rag_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
 
     # ── الخطوة 1: مجموعة المستندات ───────────────────────────────────────
@@ -1628,7 +1645,8 @@ def page_recommendations():
     proj = require_project()
     if not proj:
         return
-    page_header(t("rec_eyebrow"), t("nav_recommendations"), t("rec_sub"))
+    page_header(t("rec_eyebrow"), t("nav_recommendations"), t("rec_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
     ok, data = api.list_runs(pid)
     runs = [r for r in data.get("items", []) if r.get("status") == "completed"] if ok else []
@@ -1662,7 +1680,8 @@ def page_regression():
     proj = require_project()
     if not proj:
         return
-    page_header(t("reg_eyebrow"), t("nav_regression"), t("reg_sub"))
+    page_header(t("reg_eyebrow"), t("nav_regression"), t("reg_sub"),
+                scope=f'📁 {proj["name"]}', scope_color=SCOPE_PROJ)
     pid = proj["id"]
     ok, data = api.list_runs(pid)
     runs = [r for r in data.get("items", []) if r.get("status") == "completed"] if ok else []
