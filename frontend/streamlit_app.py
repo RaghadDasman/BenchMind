@@ -258,6 +258,60 @@ div[data-testid="stExpander"] summary:hover { color: var(--v300); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 code, pre, .stCode { direction: ltr; text-align: left; }
+
+/* ── صفحة الدخول: شعار + عبارة + شارات مزايا ──────────────────────────────── */
+.bm-auth { text-align: center; margin: .4rem 0 1.2rem; }
+.bm-auth .mark {
+  width: 58px; height: 58px; margin: 0 auto .7rem; border-radius: 18px;
+  display: flex; align-items: center; justify-content: center; font-size: 1.7rem;
+  background: linear-gradient(135deg, var(--v500), var(--v800));
+  box-shadow: 0 16px 40px -16px rgba(124,58,237,.85);
+  border: 1px solid rgba(196,181,253,.35);
+}
+.bm-auth .name {
+  font-family: 'El Messiri','Inter',serif; font-size: 2.1rem; font-weight: 700;
+  background: linear-gradient(90deg,#FFFFFF, var(--v300));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.bm-auth .tag { color: var(--v300); opacity: .82; font-size: .98rem; margin-top: .2rem; }
+.bm-feats { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; margin-top: 1rem; }
+.bm-feat {
+  font-size: .76rem; color: #CFC6EA; padding: .28rem .7rem; border-radius: 999px;
+  background: rgba(124,58,237,.10); border: 1px solid rgba(167,139,250,.22);
+}
+
+/* ── بطاقات مؤشرات KPI (أيقونة + لون مميّز) ───────────────────────────────── */
+.bm-kpi {
+  position: relative; overflow: hidden;
+  background: rgba(255,255,255,.025); border: 1px solid rgba(167,139,250,.15);
+  border-radius: 16px; padding: 1.05rem 1.2rem; height: 100%;
+  transition: all .18s ease;
+}
+.bm-kpi:hover { border-color: rgba(167,139,250,.4); transform: translateY(-1px); }
+.bm-kpi::before {
+  content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--kpi, var(--v500));
+}
+.bm-kpi .ic {
+  width: 34px; height: 34px; border-radius: 10px; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 1.05rem; margin-bottom: .55rem;
+  background: color-mix(in srgb, var(--kpi, var(--v500)) 16%, transparent);
+}
+.bm-kpi .lbl { color: #B9AEDC; font-weight: 500; font-size: .82rem; }
+.bm-kpi .val {
+  color: #F3EEFF; font-family: 'El Messiri','Inter',serif; font-weight: 700;
+  font-size: 1.5rem; line-height: 1.25; margin-top: .1rem;
+}
+
+/* ── الحالات الفارغة الودية ───────────────────────────────────────────────── */
+.bm-empty {
+  text-align: center; padding: 2.4rem 1.5rem; margin: .4rem 0;
+  border: 1px dashed rgba(167,139,250,.28); border-radius: 18px;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(124,58,237,.08), transparent 70%);
+}
+.bm-empty .ic { font-size: 2.6rem; opacity: .9; }
+.bm-empty .ti { color: #F1EBFF; font-weight: 700; font-size: 1.1rem; margin-top: .55rem; }
+.bm-empty .ds { color: #B9AEDC; opacity: .82; font-size: .9rem; margin-top: .3rem; }
 """
 
 
@@ -388,6 +442,25 @@ def bm_bar(labels, values, *, value_fmt="{:.2f}", color=None,
                      color=color)
 
 
+def kpi_card(container, icon: str, label: str, value: str, color: str) -> None:
+    """A styled KPI card (icon + accent colour) — a richer replacement for st.metric."""
+    container.markdown(
+        f'<div class="bm-kpi" style="--kpi:{color}">'
+        f'<div class="ic">{icon}</div>'
+        f'<div class="lbl">{label}</div>'
+        f'<div class="val">{value}</div></div>',
+        unsafe_allow_html=True)
+
+
+def empty_state(icon: str, title: str, desc: str = "") -> None:
+    """Friendly empty state (icon + title + guidance) instead of a bare st.info."""
+    ds = f'<div class="ds">{desc}</div>' if desc else ""
+    st.markdown(
+        f'<div class="bm-empty"><div class="ic">{icon}</div>'
+        f'<div class="ti">{title}</div>{ds}</div>',
+        unsafe_allow_html=True)
+
+
 def language_toggle(prefix: str = "lang", compact: bool = False) -> None:
     """مبدّل لغة مقسّم أنيق (العربية | English): النشط ممتلئ، والآخر شبحي."""
     codes = list(i18n.LANGS)
@@ -421,7 +494,14 @@ def auth_screen():
     with mid:
         # مبدّل اللغة ثابت وواضح أعلى صفحة الدخول
         language_toggle("lang_auth", compact=True)
-        page_header(t("auth_eyebrow"), "BenchMind", t("auth_sub"))
+        feats = "".join(f'<span class="bm-feat">{f}</span>' for f in
+                        (t("auth_feat1"), t("auth_feat2"), t("auth_feat3"), t("auth_feat4")))
+        st.markdown(
+            '<div class="bm-auth"><div class="mark">◈</div>'
+            '<div class="name">BenchMind</div>'
+            f'<div class="tag">{t("auth_sub")}</div>'
+            f'<div class="bm-feats">{feats}</div></div>',
+            unsafe_allow_html=True)
 
         tab_login, tab_register = st.tabs([t("tab_login"), t("tab_register")])
 
@@ -548,10 +628,10 @@ def page_dashboard():
 
     totals = data.get("totals", data)
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric(t("m_total_cost"), f"${float(totals.get('cost_usd', 0)):.4f}")
-    c2.metric(t("m_input_tokens"), f"{int(totals.get('input_tokens', 0)):,}")
-    c3.metric(t("m_output_tokens"), f"{int(totals.get('output_tokens', 0)):,}")
-    c4.metric(t("m_models_count"), len(data.get("by_model", [])))
+    kpi_card(c1, "💰", t("m_total_cost"), f"${float(totals.get('cost_usd', 0)):.4f}", "#34D399")
+    kpi_card(c2, "📥", t("m_input_tokens"), f"{int(totals.get('input_tokens', 0)):,}", "#60A5FA")
+    kpi_card(c3, "🪙", t("m_output_tokens"), f"{int(totals.get('output_tokens', 0)):,}", VIOLET["400"])
+    kpi_card(c4, "🤖", t("m_models_count"), str(len(data.get("by_model", []))), "#FBBF24")
     if float(totals.get("cost_usd", 0)) == 0:
         st.caption(t("dash_mock_hint"))
 
@@ -664,7 +744,7 @@ def page_dashboard():
                     f'<span style="color:#A78BFA; font-size:.82rem; font-weight:600; margin-inline-start:auto">{r.get("model_name") or t("a_run")}</span>'
                     '</div>', unsafe_allow_html=True)
         else:
-            st.info(t("no_runs_yet"))
+            empty_state("📭", t("no_runs_yet"), t("ec_runs"))
 
     # ── أحدث المشاريع في مساحة العمل ──────────────────────────────────────
     st.markdown(f"### {t('recent_projects')}")
@@ -680,7 +760,7 @@ def page_dashboard():
         } for p in projects]
         st.dataframe(project_view, width="stretch", hide_index=True)
     else:
-        st.info(t("no_projects"))
+        empty_state("📂", t("no_projects"), t("ec_projects"))
 
 
 def page_projects():
@@ -703,7 +783,7 @@ def page_projects():
         return
     items = data.get("items", [])
     if not items:
-        st.info(t("no_projects"))
+        empty_state("📂", t("no_projects"), t("ec_projects"))
         return
     for p in items:
         card(p["name"], p.get("description") or "—", p["id"])
@@ -822,7 +902,7 @@ def page_datasets():
     # ── قائمة المجموعات + معاينة الصفوف ──────────────────────────────────
     st.markdown(f"### {t('nav_datasets')}")
     if not datasets:
-        st.info(t("no_datasets"))
+        empty_state("📊", t("no_datasets"), t("ec_datasets"))
         return
     for d in datasets:
         imported = d.get("is_imported")
@@ -871,7 +951,7 @@ def page_prompts():
         return
     items = data.get("items", [])
     if not items:
-        st.info(t("no_prompts"))
+        empty_state("📝", t("no_prompts"), t("ec_prompts"))
         return
     for p in items:
         title = (f'{p["name"]} &nbsp; '
@@ -912,7 +992,7 @@ def page_model_configs():
         return
     items = data.get("items", [])
     if not items:
-        st.info(t("no_models"))
+        empty_state("🤖", t("no_models"), t("ec_models"))
         return
     for m in items:
         title = f'{m["name"]} &nbsp; {badge(m["provider"], VIOLET["500"])}'
@@ -1007,7 +1087,7 @@ def page_eval_templates():
         return
     items = data.get("items", [])
     if not items:
-        st.info(t("no_templates"))
+        empty_state("🧩", t("no_templates"), t("ec_templates"))
         return
     for tpl in items:
         metrics = ", ".join(m.get("metric", str(m)) for m in tpl.get("metric_configs", []))
@@ -1077,7 +1157,7 @@ def _render_runs(pid):
         return
     items = data.get("items", [])
     if not items:
-        st.info(t("no_runs"))
+        empty_state("📭", t("no_runs"), t("ec_runs"))
         return
 
     for r in items:
@@ -1188,7 +1268,7 @@ def page_comparison():
         return
     rows = cdata.get("comparison", [])
     if not rows:
-        st.info(t("no_compare_results"))
+        empty_state("📊", t("no_compare_results"), t("ec_compare"))
         return
 
     # ── Best-config recommendation (PRD §2 + §13) ────────────────────────────
@@ -1376,7 +1456,7 @@ def page_rag():
                     st.error(d)
 
     if not colls:
-        st.info(t("no_collections"))
+        empty_state("📁", t("no_collections"), t("ec_collections"))
         return
     cmap = {f'{c["name"]} · {c.get("document_count", 0)} docs': c for c in colls}
     coll = cmap[st.selectbox(t("select_collection"), list(cmap))]
@@ -1467,7 +1547,7 @@ def page_rag():
     st.markdown(f"#### {t('rag_step_rank')}")
     rag_ids = st.session_state.get("rag_run_ids", [])
     if not rag_ids:
-        st.info(t("no_rag_runs"))
+        empty_state("🚀", t("no_rag_runs"), t("ec_rag"))
         return
     st.caption(t("rag_progress"))
     _labels = st.session_state.get("rag_run_labels", {})
@@ -1517,7 +1597,7 @@ def page_recommendations():
     ok, data = api.list_runs(pid)
     runs = [r for r in data.get("items", []) if r.get("status") == "completed"] if ok else []
     if not runs:
-        st.info(t("no_runs"))
+        empty_state("📭", t("no_runs"), t("ec_runs"))
         return
     labels = {run_label(r, i + 1): r["id"] for i, r in enumerate(runs)}
     rid = labels[st.selectbox(t("select_run"), list(labels))]
