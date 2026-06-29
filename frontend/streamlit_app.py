@@ -452,6 +452,23 @@ def kpi_card(container, icon: str, label: str, value: str, color: str) -> None:
         unsafe_allow_html=True)
 
 
+def scope_pill(label: str, color: str) -> str:
+    """A small inline pill marking a section's data scope (workspace vs project)."""
+    return (f'<span style="font-size:.64rem; font-weight:700; padding:.12rem .55rem; '
+            f'border-radius:999px; background:{color}1f; color:{color}; '
+            f'border:1px solid {color}44; margin-inline-start:.5rem; '
+            f'vertical-align:middle; letter-spacing:.03em">{label}</span>')
+
+
+SCOPE_WS = "#60A5FA"      # workspace-wide data
+SCOPE_PROJ = "#A78BFA"    # current-project data
+
+
+def section(title: str, scope_label: str = "", scope_color: str = SCOPE_WS) -> None:
+    pill = scope_pill(scope_label, scope_color) if scope_label else ""
+    st.markdown(f"### {title} {pill}", unsafe_allow_html=True)
+
+
 def empty_state(icon: str, title: str, desc: str = "") -> None:
     """Friendly empty state (icon + title + guidance) instead of a bare st.info."""
     ds = f'<div class="ds">{desc}</div>' if desc else ""
@@ -619,8 +636,15 @@ def _quality_overview(pid: str):
 
 def page_dashboard():
     page_header(t("dash_eyebrow"), t("nav_dashboard"), t("dash_sub"))
-    days = st.selectbox(t("time_range"), [7, 30, 90],
-                        format_func=lambda d: t("last_n_days", d=d))
+
+    # Usage block: heading (workspace scope) + time filter sit together so it's
+    # clear the range only filters cost/tokens below — not quality / recent runs.
+    hcol, scol = st.columns([3, 1])
+    hcol.markdown(f"### {t('usage_hdr')} {scope_pill(t('scope_workspace'), SCOPE_WS)}",
+                  unsafe_allow_html=True)
+    days = scol.selectbox(t("time_range"), [7, 30, 90],
+                          format_func=lambda d: t("last_n_days", d=d),
+                          label_visibility="collapsed")
     ok, data = api.usage_summary(days)
     if not ok:
         st.error(f"{t('fetch_summary_failed')}: {data}")
@@ -640,7 +664,7 @@ def page_dashboard():
     if _qp:
         quality, n_q = _quality_overview(_qp["id"])
         if quality:
-            st.markdown(f"### {t('quality_overview')}")
+            section(t("quality_overview"), _qp.get("name", ""), SCOPE_PROJ)
             st.caption(t("quality_overview_sub", n=n_q))
             order = sorted(quality.items(), key=lambda x: x[1], reverse=True)
             qcols = st.columns(min(4, len(order)))
@@ -684,7 +708,7 @@ def page_dashboard():
 
     by_model = data.get("by_model", [])
     if by_model:
-        st.markdown(f"### {t('breakdown_by_model')}")
+        section(t("breakdown_by_model"), t("scope_workspace"), SCOPE_WS)
         try:
             import pandas as pd
             dfm = pd.DataFrame(by_model)
@@ -708,7 +732,7 @@ def page_dashboard():
 
     per_day = data.get("per_day") or data.get("daily")
     if per_day:
-        st.markdown(f"### {t('daily_spend')}")
+        section(t("daily_spend"), t("scope_workspace"), SCOPE_WS)
         try:
             import pandas as pd
             df = pd.DataFrame(per_day)
@@ -720,8 +744,8 @@ def page_dashboard():
             st.json(per_day)
 
     # ── أحدث التشغيلات للمشروع الحالي (شارات حالة ملوّنة، لا جدول خام) ───────
-    st.markdown(f"### {t('recent_runs')}")
     proj = st.session_state.get("current_project")
+    section(t("recent_runs"), proj.get("name", "") if proj else "", SCOPE_PROJ)
     if not proj:
         st.info(t("select_project_dash"))
     else:
@@ -746,19 +770,31 @@ def page_dashboard():
         else:
             empty_state("📭", t("no_runs_yet"), t("ec_runs"))
 
-    # ── أحدث المشاريع في مساحة العمل ──────────────────────────────────────
-    st.markdown(f"### {t('recent_projects')}")
+    # ── أحدث المشاريع في مساحة العمل (صفوف أنيقة متناسقة مع أحدث التشغيلات) ──
+    section(t("recent_projects"), t("scope_workspace"), SCOPE_WS)
     pok, pdata = api.list_projects(page=1, page_size=10)
     projects = pdata.get("items", []) if pok else []
     if not pok:
         st.error(f"{t('fetch_projects_failed')}: {pdata}")
     elif projects:
-        project_view = [{
-            t("col_project_name"):  p.get("name", "—"),
-            t("col_description"):   p.get("description", "—"),
-            t("col_created"):       (p.get("created_at") or "")[:19].replace("T", " "),
-        } for p in projects]
-        st.dataframe(project_view, width="stretch", hide_index=True)
+        cur_id = (proj or {}).get("id")
+        for p in projects:
+            created = (p.get("created_at") or "")[:16].replace("T", " ")
+            desc = (p.get("description") or "").strip()
+            desc_txt = (f'<span style="color:#B9AEDC; opacity:.8; font-size:.84rem">{desc}</span>'
+                        if desc else "")
+            is_cur = p.get("id") == cur_id
+            dot = ('<span style="color:#A78BFA; font-size:.7rem; font-weight:700; '
+                   'margin-inline-start:.4rem">● ' + t("scope_project_current") + '</span>') if is_cur else ""
+            st.markdown(
+                '<div style="display:flex; align-items:center; gap:.8rem; padding:.55rem .85rem; '
+                'margin:.3rem 0; background:rgba(255,255,255,.025); '
+                'border:1px solid rgba(167,139,250,.15); border-radius:12px">'
+                f'<span style="font-size:1.05rem">📂</span>'
+                f'<span style="color:#F1EBFF; font-weight:600">{p.get("name", "—")}</span>{dot}'
+                f'{desc_txt}'
+                f'<span style="color:#8E83B3; font-size:.82rem; margin-inline-start:auto">{created}</span>'
+                '</div>', unsafe_allow_html=True)
     else:
         empty_state("📂", t("no_projects"), t("ec_projects"))
 
