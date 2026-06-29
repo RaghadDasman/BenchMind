@@ -1786,10 +1786,18 @@ def page_recommendations():
     for sg in suggestions:
         col = SEVERITY_COLORS.get(sg.get("severity"), VIOLET["400"])
         title = f'{sg.get("title", "")} &nbsp; {badge(sg.get("severity", ""), col)}'
-        meta = (f'{sg.get("metric", "")} &nbsp;·&nbsp; {t("current_score")}: '
-                f'{sg.get("current_mean", "—")} &nbsp;·&nbsp; {t("failure_rate")}: '
-                f'{sg.get("failure_rate", "—")}')
-        card(title, meta)
+        # Metric-based suggestions carry a score + failure rate; structural ones
+        # (e.g. "prompt too short") have neither — show only what exists so we
+        # never render a confusing "Current score: None".
+        parts = []
+        metric = sg.get("metric")
+        if metric and metric != "general":
+            parts.append(str(metric))
+        if sg.get("current_mean") is not None:
+            parts.append(f'{t("current_score")}: {sg["current_mean"]}')
+        if sg.get("failure_rate") is not None:
+            parts.append(f'{t("failure_rate")}: {sg["failure_rate"]}')
+        card(title, " &nbsp;·&nbsp; ".join(parts))
         if sg.get("detail"):
             st.caption(sg["detail"])
 
