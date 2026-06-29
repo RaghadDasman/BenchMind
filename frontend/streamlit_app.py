@@ -893,11 +893,8 @@ def page_dashboard():
                 f'<span style="color:#8E83B3; font-size:.8rem; margin-inline-start:auto">{created}</span>'
                 '</div>', unsafe_allow_html=True)
 
-    rl, rr = st.columns(2)
-    with rl:
-        _recent_runs_panel()
-    with rr:
-        _recent_projects_panel()
+    _recent_projects_panel()
+    _recent_runs_panel()
 
 
 def page_projects():
