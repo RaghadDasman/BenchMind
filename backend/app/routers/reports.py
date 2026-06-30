@@ -338,7 +338,10 @@ async def _build_comparison_rows(db: AsyncSession, ids: list[str]) -> list[dict]
             "metrics":       metric_map,
             # Flat columns for easy spreadsheet export (PRD example table)
             "faithfulness":       metric_map.get("faithfulness",     metric_map.get("rag_faithfulness", None)),
-            "answer_relevance":   metric_map.get("answer_relevance", metric_map.get("context_relevance", None)),
+            "answer_relevance":   metric_map.get(
+                "answer_relevance",
+                metric_map.get("rag_answer_relevance", metric_map.get("context_relevance", None)),
+            ),
             "coherence":          metric_map.get("coherence",        None),
             "hallucination":      metric_map.get("groundedness",     metric_map.get("rag_hallucination", None)),
             "toxicity":           metric_map.get("toxicity",         None),

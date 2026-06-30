@@ -89,11 +89,15 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 **Window (B) — Celery worker** (`--pool=solo` is required on Windows):
 ```powershell
-$env:PYTHONPATH="."; $env:PYTHONIOENCODING="utf-8"
-python -m celery -A app.workers.celery_app worker --pool=solo -Q celery --loglevel=info
+.\scripts\start_celery_worker.ps1
 ```
 **You'll see:** `Connected to redis://...` then `celery@... ready.`
 **Files:** `app/main.py`, `app/workers/celery_app.py`, `app/workers/tasks.py`
+
+Verify the worker process before running RAG comparisons:
+```powershell
+.\scripts\check_celery_workers.ps1
+```
 
 Quick check (Window C):
 ```powershell

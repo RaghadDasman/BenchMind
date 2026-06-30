@@ -1,3 +1,34 @@
+from pathlib import Path
+import os
+import platform
+import sys
+
+
+def _ensure_windows_venv_python() -> None:
+    """Fail fast if a Windows worker is started from global Python."""
+    if platform.system() != "Windows":
+        return
+    if os.getenv("BENCHMIND_ALLOW_NON_VENV") == "1":
+        return
+
+    backend_dir = Path(__file__).resolve().parents[2]
+    expected_python = backend_dir / ".venv" / "Scripts" / "python.exe"
+    if not expected_python.exists():
+        return
+
+    actual = Path(sys.executable).resolve()
+    expected = expected_python.resolve()
+    if actual != expected:
+        raise RuntimeError(
+            "BenchMind Celery must run from backend\\.venv on Windows. "
+            f"Current Python: {actual}. "
+            f"Expected Python: {expected}. "
+            "Start it with: .\\scripts\\start_celery_worker.ps1"
+        )
+
+
+_ensure_windows_venv_python()
+
 from celery import Celery
 from app.config import get_settings
 

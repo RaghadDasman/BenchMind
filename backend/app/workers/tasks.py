@@ -331,10 +331,25 @@ async def _run_pipeline(run_id: str, workspace_id: str | None = None) -> dict:
                                 if retrieved_context:
                                     eval_context["retrieved_context"] = retrieved_context
 
+                                # A row with NO valid output (LLM error or empty answer)
+                                # must NOT be scored 0 — that fake 0 drags every mean down
+                                # and makes results look "all zeros". Record NULL instead so
+                                # the failed row is excluded from aggregates (no-fake-values).
+                                _pred = llm_response.get("content")
+                                _no_output = bool(llm_response.get("error", False)) or not (_pred or "").strip()
                                 for evaluator in evaluators:
+                                    if _no_output:
+                                        row_db.add(MetricScore(
+                                            result_id=result.id,
+                                            metric_name=evaluator.metric_name,
+                                            score=None,
+                                            reasoning="not scored: model produced no output",
+                                            raw_output={},
+                                        ))
+                                        continue
                                     try:
                                         score_val, reasoning, raw = await evaluator.evaluate(
-                                            prediction=llm_response.get("content", ""),
+                                            prediction=_pred,
                                             reference=row.expected_output,
                                             context=eval_context,
                                         )

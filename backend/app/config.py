@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # ── Authentication ────────────────────────────────────────────────────────
     secret_key: str = "change-me-in-production-use-openssl-rand-hex-64"
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = 480  # 8h — avoids mid-session "token expired" during demos
     refresh_token_expire_days: int = 7
 
     # ── LLM providers ────────────────────────────────────────────────────────

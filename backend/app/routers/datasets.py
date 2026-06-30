@@ -367,6 +367,19 @@ async def generate_dataset_from_docs(
         provider=provider,
     )
 
+    if result.get("error") or not result.get("rows"):
+        await db.rollback()
+        return ImportStatusResponse(
+            dataset_id=ds.id,
+            status="failed",
+            rows_imported=0,
+            total_rows=0,
+            error=result.get("error") or (
+                "No rows generated from documents. The generator may be rate-limited, "
+                "timed out, or unable to extract text from the uploaded files."
+            ),
+        )
+
     inserted = await insert_generated_rows(result["rows"], str(ds.id), db)
 
     return ImportStatusResponse(

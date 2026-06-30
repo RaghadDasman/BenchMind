@@ -120,7 +120,7 @@ docker exec -i backend-postgres-1 psql -U benchmind -d benchmind < scripts/creat
 uvicorn app.main:app --reload --port 8000
 
 # Terminal 2 — Celery worker
-celery -A app.workers.celery_app worker --loglevel=info
+.\scripts\start_celery_worker.ps1
 
 # Terminal 3 — Flower (optional)
 celery -A app.workers.celery_app flower
